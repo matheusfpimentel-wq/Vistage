@@ -10,7 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatAxisMoney } from "@/lib/format";
 import { loadMonthlyCharts, type ChartPeriod, type MonthlyChartPoint } from "../charts";
 
 type Series = { key: keyof MonthlyChartPoint; name: string; color: string };
@@ -103,11 +103,7 @@ function LineCard({
               stroke="hsl(var(--muted-foreground))"
               fontSize={12}
               width={currency ? 64 : 32}
-              tickFormatter={
-                currency
-                  ? (v: number) => `R$${Math.round(v / 1000)}k`
-                  : undefined
-              }
+              tickFormatter={currency ? (v: number) => formatAxisMoney(v) : undefined}
               allowDecimals={false}
             />
             <Tooltip

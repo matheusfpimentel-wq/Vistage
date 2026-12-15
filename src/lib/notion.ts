@@ -303,7 +303,20 @@ function buildProps(idea: IdeaRow): Record<string, unknown> {
   };
 }
 
-export type NotionSyncResult = { created: number; updated: number; failed: number };
+/** Uma falha, com o MOTIVO. Sem isso o resultado só contava quantas. */
+export type NotionSyncFailure = { title: string; reason: string };
+
+export type NotionSyncResult = {
+  created: number;
+  updated: number;
+  failed: number;
+  /**
+   * Por que cada uma falhou. O laço fazia `catch { failed++ }` — o erro era
+   * descartado no exato instante em que era pego, então não havia log nenhum
+   * pra procurar depois: "11 falhas" era tudo que existia, no app e no disco.
+   */
+  failures: NotionSyncFailure[];
+};
 
 /**
  * Empurra todas as ideias pro database do Notion. Cada ideia vira/atualiza uma
@@ -321,6 +334,7 @@ export async function syncNotion(): Promise<NotionSyncResult> {
   let created = 0;
   let updated = 0;
   let failed = 0;
+  const failures: NotionSyncFailure[] = [];
 
   for (const idea of ideas) {
     const properties = buildProps(idea);
@@ -346,15 +360,18 @@ export async function syncNotion(): Promise<NotionSyncResult> {
         await db.execute("UPDATE ideas SET notion_page_id = $1 WHERE id = $2", [page.id, idea.id]);
         created++;
       }
-    } catch {
+    } catch (e) {
       failed++;
+      // `notionErrorMessage` já existia e tira o ruído "Notion API 400: {json}",
+      // devolvendo a frase que o Notion manda. Só não estava sendo chamada aqui.
+      failures.push({ title: idea.title || "(sem título)", reason: notionErrorMessage(e) });
     }
   }
 
   await setSetting(KEY_LAST_SYNC, new Date().toISOString());
   // Gravou notion_page_id em ideias novas → mudou o documento (marca não salvo).
   if (created > 0) emitDataChanged();
-  return { created, updated, failed };
+  return { created, updated, failed, failures };
 }
 
 // ── Notas → database própria (separada das ideias) ────────────────────────────
@@ -441,6 +458,7 @@ export async function syncNotesNotion(): Promise<NotionSyncResult> {
   let created = 0;
   let updated = 0;
   let failed = 0;
+  const failures: NotionSyncFailure[] = [];
 
   for (const n of notes) {
     const tags = (n.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
@@ -478,11 +496,12 @@ export async function syncNotesNotion(): Promise<NotionSyncResult> {
         await db.execute("UPDATE notes SET notion_page_id = $1 WHERE id = $2", [page.id, n.id]);
         created++;
       }
-    } catch {
+    } catch (e) {
       failed++;
+      failures.push({ title: n.title || "(sem título)", reason: notionErrorMessage(e) });
     }
   }
 
   await setSetting(KEY_NOTES_LAST_SYNC, new Date().toISOString());
-  return { created, updated, failed };
+  return { created, updated, failed, failures };
 }

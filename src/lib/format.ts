@@ -54,6 +54,19 @@ export function formatCurrency(n: number | null | undefined): string {
   return formatMoney(n, "BRL");
 }
 
+/**
+ * Valor curto pra EIXO de gráfico: "R$12k" acima de mil, o número cheio abaixo.
+ *
+ * Existe porque havia duas cópias divergentes da mesma ideia, e uma delas sem a
+ * guarda do milhar: o eixo do Dashboard fazia `R$${Math.round(v / 1000)}k` sempre,
+ * então qualquer marca abaixo de R$500 virava "R$0k" na tela.
+ */
+export function formatAxisMoney(v: number, currency = true): string {
+  const prefix = currency ? "R$" : "";
+  if (Math.abs(v) >= 1000) return `${prefix}${Math.round(v / 1000)}k`;
+  return `${prefix}${Math.round(v)}`;
+}
+
 export function formatRating(n: number | null | undefined): string {
   if (typeof n !== "number") return "—";
   return n.toFixed(1).replace(".", ",");
