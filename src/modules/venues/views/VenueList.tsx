@@ -30,6 +30,7 @@ import {
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
 import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import { VenuePriorityBadge } from "../components/VenueStar";
 import { VENUE_PRIORITIES, VENUE_TYPES, type Venue } from "../types";
@@ -62,6 +63,8 @@ type Props = {
   onOpenDetail: (v: Venue) => void;
   onEdit: (v: Venue) => void;
   onDelete: (v: Venue) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (vs: Venue[]) => void;
   onCyclePriority: (v: Venue) => void;
   /** Grava um campo editado direto na célula (clique duplo). */
   onInlineSave?: (v: Venue, patch: Record<string, unknown>) => Promise<void>;
@@ -74,6 +77,7 @@ export function VenueList({
   onOpenDetail,
   onEdit,
   onDelete,
+  onDeleteMany,
   onCyclePriority,
   onInlineSave,
   onReorder,
@@ -296,9 +300,11 @@ export function VenueList({
   // impede os três de dessincronizarem ao ocultar uma coluna.
   const shownOrder = vis.filterVisible(oc.order);
   const ie = useInlineEdit<Venue>((v) => v.id);
+  const sel = useRowSelection(sorted, (v: Venue) => v.id);
   const rowMenu = useRowMenu<Venue>({
     onEdit,
     onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["venue", "venues"] },
     card: (row) => ({
       title: row.name,
       fields: oc.order
@@ -331,6 +337,7 @@ export function VenueList({
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <div className="overflow-x-auto rounded-md border">
+        <SelectionBar sel={sel} total={sorted.length} noun={["venue", "venues"]} onDelete={onDeleteMany} />
         <table className="table-fixed text-sm" style={{ width: tableWidth }}>
           <colgroup>
             {shownOrder.map((id) => (
@@ -379,6 +386,8 @@ export function VenueList({
                   colDefs={colDefs}
                   ie={ie}
                   canReorder={canReorder}
+                  selClass={sel.rowClass(v)}
+                  selProps={sel.rowProps(v)}
                   onOpenDetail={() => onOpenDetail(v)}
                   onContextMenu={(e) => rowMenu.openFor(e, v)}
                 />
@@ -406,6 +415,8 @@ function VenueRow({
   colDefs,
   ie,
   canReorder,
+  selClass,
+  selProps,
   onOpenDetail,
   onContextMenu,
 }: {
@@ -414,6 +425,8 @@ function VenueRow({
   colDefs: Record<string, VenueCol>;
   ie: ReturnType<typeof useInlineEdit<Venue>>;
   canReorder: boolean;
+  selClass: string;
+  selProps: React.ComponentProps<"tr">;
   onOpenDetail: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
 }) {
@@ -434,9 +447,11 @@ function VenueRow({
         "cursor-pointer border-t transition-colors hover:bg-muted/40",
         INTERACTIVE_ROW_CLASS,
         v.is_closed === 1 && "opacity-60",
-        isDragging && "opacity-30"
+        isDragging && "opacity-30",
+        selClass
       )}
       {...interactiveRowProps(onOpenDetail, "double")}
+      {...selProps}
       onContextMenu={onContextMenu}
       title="Clique duplo pra editar · botão direito pra mais opções"
     >

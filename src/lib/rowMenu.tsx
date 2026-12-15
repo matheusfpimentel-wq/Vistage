@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Eye, MousePointerClick, Pencil, Trash2 } from "lucide-react";
 import { useContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
+import type { RowSelectionApi } from "@/lib/rowSelection";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +20,11 @@ import {
  * próprio. Assim ele mostra exatamente o que a tabela sabe mostrar, com os
  * mesmos renderizadores — e campo novo numa coluna aparece no card sozinho,
  * sem ninguém lembrar de atualizar dois lugares.
+ *
+ * Passando `selection`, o menu também é a PORTA de entrada da multi-seleção:
+ * "Selecionar" marca esta linha, e daí shift+clique estende. Quando a linha
+ * clicada faz parte de uma seleção de várias, as ações viram ações do LOTE —
+ * "Editar" uma linha enquanto três estão marcadas seria ambíguo.
  */
 
 export type RowCardField = { label: string; value: ReactNode };
@@ -28,11 +34,20 @@ export function useRowMenu<T>({
   onEdit,
   onDelete,
   card,
+  selection,
 }: {
   onEdit?: (row: T) => void;
   onDelete?: (row: T) => void;
   /** Monta o card de leitura. Omita pra não oferecer "Exibir card". */
   card?: (row: T) => RowCard;
+  /** Multi-seleção. Omita pra tabela sem seleção. */
+  selection?: {
+    api: RowSelectionApi<T>;
+    /** Exclusão em lote. Sem isso o menu não oferece excluir vários. */
+    onDeleteMany?: (rows: T[]) => void;
+    /** Singular e plural do item ("festa"/"festas"), pros rótulos do lote. */
+    noun: [string, string];
+  };
 }) {
   const ctx = useContextMenu();
   const [showing, setShowing] = useState<RowCard | null>(null);
@@ -42,6 +57,46 @@ export function useRowMenu<T>({
     row: T
   ) {
     const entries: ContextMenuEntry[] = [];
+
+    // Linha clicada dentro de uma seleção de VÁRIAS: o menu fala do lote.
+    const sel = selection?.api;
+    if (sel && sel.count > 1 && sel.isSelected(row)) {
+      const rows = sel.selectedRows;
+      const n = rows.length;
+      entries.push({
+        label: `${n} ${selection!.noun[1]} selecionadas`,
+        disabled: true,
+        onSelect: () => {},
+      });
+      entries.push({ kind: "separator" });
+      entries.push({
+        label: "Limpar seleção",
+        icon: MousePointerClick,
+        onSelect: () => sel.clear(),
+      });
+      if (selection!.onDeleteMany) {
+        entries.push({ kind: "separator" });
+        entries.push({
+          label: `Excluir ${n} ${selection!.noun[1]}`,
+          icon: Trash2,
+          destructive: true,
+          onSelect: () => selection!.onDeleteMany!(rows),
+        });
+      }
+      ctx.open(e, entries);
+      return;
+    }
+
+    if (sel) {
+      entries.push({
+        label: "Selecionar",
+        icon: MousePointerClick,
+        // Shift+clique daqui em diante estende a partir desta linha.
+        onSelect: () => sel.selectOnly(row),
+      });
+      entries.push({ kind: "separator" });
+    }
+
     if (onEdit) {
       entries.push({ label: "Editar", icon: Pencil, onSelect: () => onEdit(row) });
     }

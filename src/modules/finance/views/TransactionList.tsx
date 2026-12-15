@@ -13,12 +13,15 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
 import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 
 type Props = {
   transactions: FinanceTransactionWithCategory[];
   onEdit: (t: FinanceTransactionWithCategory) => void;
   onDelete: (t: FinanceTransactionWithCategory) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (ts: FinanceTransactionWithCategory[]) => void;
   /**
    * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
    * tabela só de leitura.
@@ -49,7 +52,7 @@ type TxCol = {
   edit?: InlineEditor<FinanceTransactionWithCategory>;
 };
 
-export function TransactionList({ transactions, onEdit, onDelete, onInlineSave }: Props) {
+export function TransactionList({ transactions, onEdit, onDelete, onDeleteMany, onInlineSave }: Props) {
   const { sorted, sortKey, sortDir, handleSort } = useTableSort(transactions);
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -249,9 +252,11 @@ export function TransactionList({ transactions, onEdit, onDelete, onInlineSave }
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (t: FinanceTransactionWithCategory) => t.id);
   const rowMenu = useRowMenu({
     onEdit,
     onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["transação", "transações"] },
     card: (row: FinanceTransactionWithCategory) => ({
       title: row.description ?? EMPTY_VALUE,
       fields: oc.order
@@ -287,7 +292,9 @@ export function TransactionList({ transactions, onEdit, onDelete, onInlineSave }
       : 0;
 
   return (
-    <div ref={parentRef} className="max-h-[70vh] overflow-auto rounded-md border">
+    <div className="rounded-md border">
+      <SelectionBar sel={sel} total={sorted.length} noun={["transação", "transações"]} onDelete={onDeleteMany} />
+      <div ref={parentRef} className="max-h-[70vh] overflow-auto">
       {/* table-fixed + colgroup fixam as larguras: como só uma janela de linhas
           existe no DOM, sem isso as colunas “pulariam” conforme se rola. */}
       <table className="w-full table-fixed text-sm">
@@ -342,8 +349,9 @@ export function TransactionList({ transactions, onEdit, onDelete, onInlineSave }
                 key={t.id}
                 data-index={vi.index}
                 ref={rowVirtualizer.measureElement}
-                className="cursor-pointer border-t transition-colors hover:bg-muted/40"
+                className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", sel.rowClass(t))}
                 onDoubleClick={() => onEdit(t)}
+                {...sel.rowProps(t)}
                 onContextMenu={(e) => rowMenu.openFor(e, t)}
                 title="Clique duplo pra editar · botão direito pra mais opções"
               >
@@ -367,6 +375,7 @@ export function TransactionList({ transactions, onEdit, onDelete, onInlineSave }
           )}
         </tbody>
       </table>
+      </div>
       {colMenu.element}
       {rowMenu.element}
       {ie.element}

@@ -134,15 +134,20 @@ A ordem do topo de módulo é regra, não gosto, e mora num lugar só:
 
 ## 11. Tabelas: clique, clique duplo e botão direito
 
-As quatro tabelas de linha (GIGs, Músicas, Festas, Financeiro) usam o MESMO
-contrato de interação. Tabela nova segue este, não inventa outro.
+As cinco tabelas de linha (GIGs, Músicas, Festas, Financeiro, Venues) usam o
+MESMO contrato de interação. Tabela nova segue este, não inventa outro.
 
 ```
-clique simples   → seleciona/não faz nada (NÃO abre o formulário)
+clique simples   → sem seleção ativa: não faz nada (NÃO abre o formulário)
+                   com seleção ativa: troca a seleção por esta linha
 clique duplo     → edita a célula ali mesmo; célula só-leitura abre o formulário
-botão direito    → na LINHA: Editar · Exibir card · Excluir
+shift + clique   → estende a seleção da âncora até esta linha
+ctrl/⌘ + clique  → liga/desliga esta linha na seleção
+botão direito    → na LINHA: Selecionar · Editar · Exibir card · Excluir
+                   na linha SELECIONADA (várias): Limpar seleção · Excluir N
                    no CABEÇALHO: Ver (quais colunas) · Ocultar · Redefinir larguras
 Enter/Espaço     → abre o formulário na linha focada (teclado)
+Esc              → limpa a seleção
 ```
 
 - **O clique simples não abre mais o formulário.** Ele brigava com o clique
@@ -159,6 +164,19 @@ Enter/Espaço     → abre o formulário na linha focada (teclado)
   `kind: "select"` (`src/lib/inlineEdit.tsx`) e a lista sai num pop-up, não
   dentro da célula: seis opções empilhadas na célula esticariam a linha e
   empurrariam a tabela a cada edição.
+- **A multi-seleção começa pelo botão direito.** `useRowSelection`
+  (`src/lib/rowSelection.tsx`) + `SelectionBar`. O "Selecionar" do menu é a
+  porta de entrada porque o clique simples é inerte enquanto não há seleção —
+  assim o modo nunca liga sozinho em quem só queria clicar na linha. Daí em
+  diante shift estende e ctrl/⌘ alterna. A âncora do shift é a última linha
+  tocada, e o intervalo segue a ordem **em que a tabela está** (ordenada e
+  filtrada), não a do banco: é o que o usuário vê.
+- **Seleção não é preferência.** Nada de `document_settings`: ela morre ao
+  trocar de tela, e linha que sumiu do filtro sai da seleção sozinha, senão a
+  barra contaria mais do que a tela mostra.
+- **Exclusão em lote confirma UMA vez** (§9), com a contagem na pergunta e o
+  aviso sobre vínculos quando houver — N diálogos seguidos seriam pior que
+  nenhum.
 - **Coluna derivada ou FK é só-leitura inline.** Contratante (FK pra contato),
   Projeto, médias e somas não ganham editor: escrevê-los por texto livre seria
   frágil ou mentiria sobre a origem do número. A edição deles fica no

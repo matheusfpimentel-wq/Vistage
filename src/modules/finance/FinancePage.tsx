@@ -200,6 +200,25 @@ export function FinancePage() {
     toast.success("Transação excluída");
   }
 
+  async function handleDeleteMany(ts: FinanceTransactionWithCategory[]) {
+    if (ts.length === 0) return;
+    const linked = ts.filter((t) => t.gig_id).length;
+    const ok = await confirm({
+      title: "Excluir transações",
+      description:
+        `Excluir ${ts.length} transações selecionadas?` +
+        (linked > 0
+          ? ` ${linked} ${linked === 1 ? "está vinculada" : "estão vinculadas"} a uma GIG — some só o lançamento, a GIG continua.`
+          : ""),
+      confirmLabel: "Excluir",
+      destructive: true,
+    });
+    if (!ok) return;
+    await Promise.all(ts.map((t) => deleteTransaction(t.id)));
+    await refresh();
+    toast.success(`${ts.length} transações excluídas`);
+  }
+
   async function handleExportCsv() {
     try {
       const path = await exportTransactionsCsv(transactions);
@@ -395,6 +414,7 @@ export function FinancePage() {
               transactions={transactions}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onDeleteMany={(ts) => void handleDeleteMany(ts)}
               onInlineSave={async (tx, patch) => {
                 // updateTransaction é quem conhece os lançamentos espelhados
                 // (gig_sync/class_sync) e protege os campos que vêm da origem.

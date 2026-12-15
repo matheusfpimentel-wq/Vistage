@@ -17,6 +17,7 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
 import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
@@ -26,6 +27,8 @@ type Props = {
   onPrep: (gig: Gig) => void;
   onDebrief: (gig: Gig) => void;
   onDelete: (gig: Gig) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (gigs: Gig[]) => void;
   onShowSheet: (gig: Gig) => void;
   /**
    * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
@@ -111,7 +114,7 @@ type GigCol = {
   edit?: InlineEditor<Gig>;
 };
 
-export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowSheet, onCreate, onInlineSave, density = "full" }: Props) {
+export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onDeleteMany, onShowSheet, onCreate, onInlineSave, density = "full" }: Props) {
   const compact = density === "compact";
   const rows: GigRow[] = useMemo(
     () =>
@@ -323,9 +326,11 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (g: Gig) => g.id);
   const rowMenu = useRowMenu({
     onEdit: onEdit,
     onDelete: onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["GIG", "GIGs"] },
     card: (row) => ({
       title: gigDisplayName(row),
       fields: oc.order
@@ -471,6 +476,7 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
       {/* Desktop: tabela com colunas redimensionáveis (arraste a alça; 2 cliques reseta)
           e reordenáveis (arraste o cabeçalho; clique ordena). Show/Venue e Ações travadas. */}
       <div className="hidden overflow-x-auto rounded-md border sm:block">
+        <SelectionBar sel={sel} total={sorted.length} noun={["GIG", "GIGs"]} onDelete={onDeleteMany} />
         <table
           className={cn("table-fixed", compact ? "text-xs [&_td]:py-1 [&_th]:py-1" : "text-sm")}
           style={{ width: tableWidth }}
@@ -516,8 +522,9 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
             {sorted.map((g) => (
               <tr
                 key={g.id}
-                className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", INTERACTIVE_ROW_CLASS)}
+                className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", INTERACTIVE_ROW_CLASS, sel.rowClass(g))}
                 {...interactiveRowProps(() => onEdit(g), "double")}
+                {...sel.rowProps(g)}
                 onContextMenu={(e) => rowMenu.openFor(e, g)}
                 title="Clique duplo pra editar · botão direito pra mais opções"
               >

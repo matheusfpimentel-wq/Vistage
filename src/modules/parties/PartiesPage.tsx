@@ -95,6 +95,22 @@ export function PartiesPage() {
     await refresh();
   }
 
+  async function handleDeleteMany(ps: PartyDeserialized[]) {
+    if (ps.length === 0) return;
+    if (
+      !(await confirmDialog({
+        title: "Excluir festas",
+        description: `Excluir ${ps.length} festas selecionadas?`,
+        confirmLabel: "Excluir",
+        destructive: true,
+      }))
+    )
+      return;
+    await Promise.all(ps.map((p) => deleteParty(p.id)));
+    toast.success(`${ps.length} festas excluídas`);
+    await refresh();
+  }
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return parties.filter((p) => {
@@ -178,6 +194,7 @@ export function PartiesPage() {
               parties={filtered}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onDeleteMany={(ps) => void handleDeleteMany(ps)}
               onInlineSave={async (party, patch) => {
                 await updateParty({ id: party.id, ...patch });
                 await refresh();

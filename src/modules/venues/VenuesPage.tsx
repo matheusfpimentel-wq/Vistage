@@ -252,6 +252,25 @@ export function VenuesPage() {
     }
   }
 
+  async function handleDeleteMany(vs: Venue[]) {
+    if (vs.length === 0) return;
+    const ok = await confirmDialog({
+      title: "Excluir venues",
+      description: `Excluir ${vs.length} venues selecionados? GIGs vinculadas vão perder a referência mas preservam o nome como texto.`,
+      confirmLabel: "Excluir",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await Promise.all(vs.map((v) => deleteVenue(v.id)));
+      toast.success(`${vs.length} venues excluídos`);
+      await refresh();
+    } catch (e) {
+      toast.error(`Erro: ${String(e)}`);
+      await refresh();
+    }
+  }
+
   return (
     <div className="space-y-4">
       <ModuleToolbar
@@ -467,6 +486,7 @@ export function VenuesPage() {
             onOpenDetail={openDetail}
             onEdit={openEdit}
             onDelete={(v) => void handleDelete(v)}
+            onDeleteMany={(vs) => void handleDeleteMany(vs)}
             onCyclePriority={(v) => void cyclePriority(v)}
             onInlineSave={async (venue, patch) => {
               // updateVenue é quem propaga nome/cidade/endereço pras GIGs

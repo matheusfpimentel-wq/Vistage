@@ -1,7 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { EMPTY_VALUE } from "@/lib/format";
 import { Pencil, PlusSquare, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { STAGES, TRACK_KINDS, TRACK_KIND_LABEL } from "../stages";
@@ -16,6 +15,7 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
 import { useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
@@ -67,15 +67,6 @@ export function ListView({
   density?: ListDensity;
 }) {
   const navigate = useNavigate();
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  function toggleOne(id: number) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
   const rows: MusicRow[] = useMemo(
     () =>
       tracks.map((t) => ({
@@ -243,7 +234,9 @@ export function ListView({
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (t: TrackWithProject) => t.id);
   const rowMenu = useRowMenu({
+    selection: { api: sel, onDeleteMany: onBulkDelete, noun: ["track", "tracks"] },
     onEdit,
     onDelete,
     card: (row: TrackWithProject) => ({
@@ -258,35 +251,21 @@ export function ListView({
   });
 
   const tableWidth = shownOrder.reduce((s, id) => s + cols.widths[id], 0);
-
-  const selectedTracks = sorted.filter((t) => selected.has(t.id));
-  const allSelected = sorted.length > 0 && selected.size === sorted.length;
+  const allSelected = sorted.length > 0 && sel.count === sorted.length;
 
   return (
     <PendingTasksProvider entityType="track">
     <div className="space-y-2">
-      {selected.size > 0 && (
-        <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-xs">
-          <span className="text-muted-foreground">
-            {selected.size} selecionada{selected.size !== 1 ? "s" : ""}
-          </span>
-          <Button
-            size="sm"
-            variant="destructive"
-            className="h-7 gap-1.5 text-xs"
-            onClick={() => {
-              void onBulkDelete(selectedTracks);
-              setSelected(new Set());
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Excluir selecionadas
-          </Button>
-          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setSelected(new Set())}>
-            Limpar seleção
-          </Button>
-        </div>
-      )}
     <div className="overflow-x-auto rounded-md border">
+      <SelectionBar
+        sel={sel}
+        total={sorted.length}
+        noun={["track", "tracks"]}
+        onDelete={(ts) => {
+          void onBulkDelete(ts);
+          sel.clear();
+        }}
+      />
       <table
         className={cn("table-fixed", compact ? "text-xs [&_td]:py-1 [&_th]:py-1" : "text-sm")}
         style={{ width: tableWidth + 36 }}
@@ -304,7 +283,7 @@ export function ListView({
                 <input
                   type="checkbox"
                   checked={allSelected}
-                  onChange={() => setSelected(allSelected ? new Set() : new Set(sorted.map((t) => t.id)))}
+                  onChange={() => (allSelected ? sel.clear() : sel.selectAll())}
                   className="h-3.5 w-3.5 rounded"
                   aria-label="Selecionar todas"
                 />
@@ -342,16 +321,17 @@ export function ListView({
           {sorted.map((t) => (
             <tr
               key={t.id}
-              className="cursor-pointer border-b last:border-0 hover:bg-accent/40"
+              className={cn("cursor-pointer border-b last:border-0 hover:bg-accent/40", sel.rowClass(t))}
               onDoubleClick={() => onEdit(t)}
+              {...sel.rowProps(t)}
               onContextMenu={(e) => rowMenu.openFor(e, t)}
               title="Clique duplo pra editar · botão direito pra mais opções"
             >
               <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <input
                   type="checkbox"
-                  checked={selected.has(t.id)}
-                  onChange={() => toggleOne(t.id)}
+                  checked={sel.isSelected(t)}
+                  onChange={() => sel.toggle(t)}
                   className="h-3.5 w-3.5 rounded"
                   aria-label={`Selecionar ${trackDisplayName(t)}`}
                 />

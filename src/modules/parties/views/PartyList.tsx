@@ -11,6 +11,7 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
 import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
@@ -18,6 +19,8 @@ type Props = {
   parties: PartyDeserialized[];
   onEdit: (p: PartyDeserialized) => void;
   onDelete: (p: PartyDeserialized) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (ps: PartyDeserialized[]) => void;
   /**
    * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
    * tabela só de leitura.
@@ -48,7 +51,7 @@ type PartyCol = {
   edit?: InlineEditor<PartyDeserialized>;
 };
 
-export function PartyList({ parties, onEdit, onDelete, onInlineSave, density = "full" }: Props) {
+export function PartyList({ parties, onEdit, onDelete, onDeleteMany, onInlineSave, density = "full" }: Props) {
   const rows: PartyRow[] = useMemo(
     () =>
       parties.map((p) => ({
@@ -191,9 +194,11 @@ export function PartyList({ parties, onEdit, onDelete, onInlineSave, density = "
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (p: PartyDeserialized) => p.id);
   const rowMenu = useRowMenu({
     onEdit,
     onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["festa", "festas"] },
     card: (row: PartyDeserialized) => ({
       title: row.title,
       fields: oc.order
@@ -214,6 +219,7 @@ export function PartyList({ parties, onEdit, onDelete, onInlineSave, density = "
   const compact = density === "compact";
   return (
     <div className="overflow-x-auto rounded-md border">
+      <SelectionBar sel={sel} total={sorted.length} noun={["festa", "festas"]} onDelete={onDeleteMany} />
       <table className={cn("w-full", compact ? "text-xs [&_td]:py-1 [&_th]:py-1" : "text-sm")}>
         <thead>
           <OrderableHeader oc={oc}>
@@ -250,8 +256,9 @@ export function PartyList({ parties, onEdit, onDelete, onInlineSave, density = "
           {sorted.map((p) => (
             <tr
               key={p.id}
-              className={cn("cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/20", INTERACTIVE_ROW_CLASS)}
+              className={cn("cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/20", INTERACTIVE_ROW_CLASS, sel.rowClass(p))}
               {...interactiveRowProps(() => onEdit(p), "double")}
+              {...sel.rowProps(p)}
               onContextMenu={(e) => rowMenu.openFor(e, p)}
               title="Clique duplo pra editar · botão direito pra mais opções"
             >

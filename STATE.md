@@ -1,7 +1,7 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch Q (Tabelas com menu de contexto e edição inline, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
+Última atualização: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
 
 ---
 
@@ -52,7 +52,7 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 | Módulo | Rota | Estado |
 |---|---|---|
 | Dashboard | `/` | **(Batch H)** 4 KPIs estratégicos (receita do mês c/ tendência, GIGs do mês, pipeline criativo, alertas críticos clicáveis) + 4 cards de domínio (GIGs / Conteúdos ativos; Produção Musical e Festas como "Em breve") + linha do tempo integrada dos próximos 7 dias (GIGs+tarefas+posts no mesmo eixo) + rodapé Lei de Goodhart. **(Batch Q)** "Fechar o dia" conclui a tarefa ali mesmo em "o que ficou aberto"; a Linha do tempo da carreira inclui tarefas concluídas (data real, com fallback no vencimento); "Carreira em Números" ganhou catálogo de indicadores ligáveis/desligáveis (mesma preferência portátil do "Ver" das tabelas) e estética de pôster — capa com o número grande, números em versalete e filete, sem moldura de card |
-| GIGs | `/gigs` | CRUD + 4 visualizações (lista/calendário/kanban/insights), debrief automático com avaliação por estrelas, autosave, checklist de preparação fixo agrupado em Musical/Marketing/Logística |
+| GIGs | `/gigs` | CRUD + visualizações (lista normal/lote/planilha e insights; o calendário virou módulo próprio no Batch Q), debrief automático com avaliação por estrelas, autosave, checklist de preparação fixo agrupado em Musical/Marketing/Logística |
 | Venues | `/venues` | **(Batch Q)** CRUD, foto, detalhe com KPIs. **Aceita eventos** + tipo de parceria. Cards com **Agrupar por** (tipo/prioridade/cidade/aceita eventos), arrastar o card entre categorias (reclassifica de verdade) e ordem manual; lista virou tabela de verdade, com alça pra ordenar arrastando. Filtros por tipo, prioridade, UF, capacidade, aceita eventos e fechados |
 | CRM | `/crm` | **Pessoas** (não estabelecimentos), foto, prioridade Alta/Média/Baixa, histórico de interações |
 | Clube de fãs | `/fas` | 3 níveis (Superfã/Fã/Possível fã), foto, view cards/lista, multi-select em fans_present do Debrief |
@@ -299,7 +299,7 @@ src/
 │   ├── gigs/{types,api,prep,displayName}.ts
 │   ├── gigs/forms/{GigForm,DebriefForm}.tsx
 │   ├── gigs/components/{PrepChecklist,FansPresentPicker,...}.tsx
-│   ├── gigs/views/{ListView,CalendarView,KanbanView,InsightsView}.tsx
+│   ├── gigs/views/{ListView,BulkListView,SpreadsheetView,InsightsView}.tsx
 │   ├── venues/forms/{VenueForm,QuickVenueForm,VenueDetail}.tsx
 │   ├── crm/forms/{ContactForm,QuickContactForm,ContactDetail}.tsx
 │   ├── crm/types.ts           # ratingToPriority/priorityToRating
