@@ -26,7 +26,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, windows-latest]
+        # macos-15 fixo, NÃO macos-latest: em 15/dez de 2026 o macos-latest
+        # passou a apontar pra uma imagem cuja fila nunca atribui runner (nome
+        # do runner vazio, zero passos, cancelado em exatos 15 min de espera).
+        # Em 27/nov o mesmo job pegou runner em 4 segundos. Fixar a imagem
+        # também deixa explícito em qual macOS o app é compilado.
+        platform: [macos-15, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout
