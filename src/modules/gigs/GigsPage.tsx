@@ -177,10 +177,10 @@ export function GigsPage() {
 
   async function handleSaved({
     id,
-    statusChanged,
+    becameCompleted,
   }: {
     id: number;
-    statusChanged: boolean;
+    becameCompleted: boolean;
     isNew: boolean;
   }) {
     const fresh = await getGig(id);
@@ -189,10 +189,12 @@ export function GigsPage() {
       return;
     }
 
-    // Se acabou de virar Concluída e ainda não tem debrief preenchido,
-    // dispara o modal de debrief em modo obrigatório.
+    // Acabou de virar Concluída (ou nasceu assim, no caso de uma GIG
+    // pretérita) e ainda não tem debrief preenchido → modal obrigatório.
+    // A checagem de status mora no formulário agora, que é quem sabe o estado
+    // anterior; aqui só confirmamos contra o registro salvo.
     const justCompleted =
-      statusChanged &&
+      becameCompleted &&
       fresh.status === "Concluída" &&
       !fresh.debrief_completed_at;
 

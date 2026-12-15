@@ -63,7 +63,7 @@ type Props = {
   gig?: Gig | null;
   /** Pré-preenche o promoter_contact_id ao abrir em modo criar. */
   prefillPromoter?: Contact | null;
-  onSaved: (gig: { id: number; statusChanged: boolean; isNew: boolean }) => void;
+  onSaved: (gig: { id: number; becameCompleted: boolean; isNew: boolean }) => void;
   /** Chamado quando o usuário clica em "Ir para Debrief" (só GIGs concluídas). */
   onDebrief?: () => void;
   /** Aba aberta inicialmente (ex.: "prep" ao clicar em Preparar/Debrief na lista). */
@@ -83,6 +83,12 @@ type FormState = Omit<GigCreateInput, "id"> & {
   extra_flyers: string[]; // flyers além do primeiro (banner_file_path)
   slots: GigTimeSlot[];   // intervalos de horário (serializa em time_slots)
 };
+
+/** Ordem alfabética do seletor de venues. Extraído porque a carga inicial
+ *  ordenava e o recarregamento após criar um venue NÃO — a lista embaralhava. */
+function sortVenues(vs: Venue[]): Venue[] {
+  return [...vs].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+}
 
 const EMPTY: FormState = {
   date: todayISO(),
@@ -282,6 +288,13 @@ export function GigForm({
   const [dirty, setDirty] = useState(false);
   const confirmClose = useUnsavedConfirm(dirty);
   const [quickVenueOpen, setQuickVenueOpen] = useState(false);
+  /**
+   * Você mexeu no Status à mão? Enquanto não mexer, ele SEGUE a data: GIG com
+   * data no passado nasce "Concluída", data no futuro volta pra "Proposta".
+   * Sem esta trava, trocar a data desfaria uma escolha sua — alguém que marcou
+   * "Cancelada" numa GIG de semana passada veria voltar pra Concluída.
+   */
+  const [statusTouched, setStatusTouched] = useState(false);
   const [quickContactOpen, setQuickContactOpen] = useState(false);
   const [setPlan, setSetPlanState] = useState<SetPlan>(emptySetPlan());
   const [allEquipment, setAllEquipment] = useState<Equipment[]>([]);
@@ -323,7 +336,7 @@ export function GigForm({
     void listContacts().then((cs) =>
       setContacts([...cs].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")))
     );
-    void listVenues().then((vs) => setVenues([...vs].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))));
+    void listVenues().then((vs) => setVenues(sortVenues(vs)));
     void listEquipment().then(setAllEquipment);
     if (gig) {
       void listContentPromoting("GIG", gig.id).then(setPromotingContent);
@@ -389,12 +402,19 @@ export function GigForm({
     })();
   }, [state.promoter_contact_id, state.promoter_name_manual, gig?.id]);
 
-  function pickVenue(venueId: number | null) {
+  /**
+   * `from` existe por causa de um bug real: ao criar um venue pelo "+", quem
+   * chamava fazia `setVenues(fresh)` e logo em seguida `pickVenue(id)`. Só que
+   * `venues` aqui é o array do RENDER ATUAL, que ainda não tem o venue recém
+   * criado — o `find` devolvia undefined, caía no `return` abaixo e a seleção
+   * não acontecia, em silêncio. Quem já tem a lista nova passa ela aqui.
+   */
+  function pickVenue(venueId: number | null, from: Venue[] = venues) {
     if (venueId === null) {
       setState((s) => ({ ...s, venue_id: null }));
       return;
     }
-    const v = venues.find((x) => x.id === venueId);
+    const v = from.find((x) => x.id === venueId);
     if (!v) return;
     setState((s) => ({
       ...s,
@@ -561,7 +581,12 @@ export function GigForm({
 
       onSaved({
         id: savedId,
-        statusChanged: !isNew && prevStatus !== state.status,
+        // "Acabou de virar Concluída" inclui NASCER Concluída. O campo antes se
+        // chamava statusChanged e era `!isNew && ...`, então registrar uma GIG
+        // pretérita já concluída nunca abria o debrief — e o debrief é o motivo
+        // de registrar uma GIG pretérita.
+        becameCompleted:
+          state.status === "Concluída" && (isNew || prevStatus !== "Concluída"),
         isNew,
       });
 
@@ -683,7 +708,10 @@ export function GigForm({
             <Field label="Status">
               <Select
                 value={state.status}
-                onValueChange={(v) => set("status", v as Gig["status"])}
+                onValueChange={(v) => {
+                  setStatusTouched(true);
+                  set("status", v as Gig["status"]);
+                }}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -703,7 +731,17 @@ export function GigForm({
                 <Input
                   type="date"
                   value={state.date}
-                  onChange={(e) => { set("date", e.target.value); clearError("date"); }}
+                  onChange={(e) => {
+                    const d = e.target.value;
+                    set("date", d);
+                    clearError("date");
+                    // Data no passado = a GIG já aconteceu. Concluída é o que
+                    // destrava o debrief, que é o ponto de registrar uma GIG
+                    // pretérita.
+                    if (!statusTouched && d) {
+                      set("status", d < todayISO() ? "Concluída" : "Proposta");
+                    }
+                  }}
                 />
               </Field>
               <div className="sm:col-span-2">
@@ -716,6 +754,10 @@ export function GigForm({
               </div>
             </div>
 
+            {/* Venue e Cidade na mesma linha — mesma grade de 3 colunas da
+                dupla Data/Horários logo acima. */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-2">
             <Field
               label="Venue"
               required
@@ -755,9 +797,12 @@ export function GigForm({
                 <Button
                   type="button"
                   variant="outline"
+                  size="icon"
                   onClick={() => setQuickVenueOpen(true)}
+                  aria-label="Cadastrar venue novo"
+                  title="Cadastrar venue novo"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Novo
+                  <Plus className="h-4 w-4" />
                 </Button>
               </div>
               {/* Campo manual quando "Outro" selecionado */}
@@ -774,13 +819,15 @@ export function GigForm({
               )}
             </Field>
 
-            <Field label="Cidade">
-              <Input
-                placeholder="Ex: São Paulo"
-                value={state.venue_city ?? ""}
-                onChange={(e) => set("venue_city", e.target.value || null)}
-              />
-            </Field>
+              </div>
+              <Field label="Cidade">
+                <Input
+                  placeholder="Ex: São Paulo"
+                  value={state.venue_city ?? ""}
+                  onChange={(e) => set("venue_city", e.target.value || null)}
+                />
+              </Field>
+            </div>
 
             <Field label="Contratante">
               <div className="flex gap-2">
@@ -818,9 +865,12 @@ export function GigForm({
                 <Button
                   type="button"
                   variant="outline"
+                  size="icon"
                   onClick={() => setQuickContactOpen(true)}
+                  aria-label="Cadastrar contratante novo"
+                  title="Cadastrar contratante novo"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Novo
+                  <Plus className="h-4 w-4" />
                 </Button>
               </div>
               {state.promoter_contact_id == null && (
@@ -1254,7 +1304,7 @@ export function GigForm({
               ref={debriefRef}
               embedded
               gig={gig}
-              onCompleted={() => onSaved({ id: gig.id, statusChanged: false, isNew: false })}
+              onCompleted={() => onSaved({ id: gig.id, becameCompleted: false, isNew: false })}
             />
           ) : (
             <div className="rounded-md border border-dashed bg-muted/30 p-6 text-center text-sm text-muted-foreground">
@@ -1295,9 +1345,11 @@ export function GigForm({
         open={quickVenueOpen}
         onOpenChange={setQuickVenueOpen}
         onCreated={async (id) => {
-          const fresh = await listVenues();
+          const fresh = sortVenues(await listVenues());
           setVenues(fresh);
-          pickVenue(id);
+          // `fresh` explícito: o estado acima ainda não chegou neste render.
+          pickVenue(id, fresh);
+          clearError("venue_name");
         }}
       />
 
