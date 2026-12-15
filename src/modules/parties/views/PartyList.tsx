@@ -10,6 +10,7 @@ import { useTableSort } from "@/lib/useTableSort";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
+import { useRowMenu } from "@/lib/rowMenu";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 type Props = {
@@ -154,6 +155,19 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
   const colMenu = useColumnMenu({ vis });
   const shownOrder = vis.filterVisible(oc.order);
 
+  // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
+  // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const rowMenu = useRowMenu({
+    onEdit,
+    onDelete,
+    card: (row: PartyDeserialized) => ({
+      title: row.title,
+      fields: oc.order
+        .filter((id) => colDefs[id].header)
+        .map((id) => ({ label: colDefs[id].header, value: colDefs[id].cell(row) })),
+    }),
+  });
+
 
   if (parties.length === 0) {
     return (
@@ -204,7 +218,8 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
               key={p.id}
               className={cn("cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/20", INTERACTIVE_ROW_CLASS)}
               {...interactiveRowProps(() => onEdit(p))}
-              title="Clique pra editar"
+              onContextMenu={(e) => rowMenu.openFor(e, p)}
+              title="Clique pra editar · botão direito pra mais opções"
             >
               {shownOrder.map((id) => {
                 const c = colDefs[id];
@@ -219,6 +234,7 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
         </tbody>
       </table>
       {colMenu.element}
+      {rowMenu.element}
     </div>
   );
 }

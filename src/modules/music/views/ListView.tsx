@@ -15,6 +15,7 @@ import { ColResizer, useResizableColumns } from "@/lib/resizableColumns";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
+import { useRowMenu } from "@/lib/rowMenu";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 const RELEASED_STAGES = ["Lançamento", "Pós-lançamento"] as const;
@@ -213,6 +214,22 @@ export function ListView({
   const colMenu = useColumnMenu({ vis, onResetWidths: cols.resetAll });
   const shownOrder = vis.filterVisible(oc.order);
 
+  // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
+  // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const rowMenu = useRowMenu({
+    onEdit,
+    onDelete,
+    card: (row: TrackWithProject) => ({
+      title: trackDisplayName(row),
+      fields: oc.order
+        .filter((id) => colDefs[id].header)
+        .map((id) => ({
+          label: colDefs[id].header,
+          value: colDefs[id].cell(row, onEdit, navigate),
+        })),
+    }),
+  });
+
   const tableWidth = shownOrder.reduce((s, id) => s + cols.widths[id], 0);
 
   const selectedTracks = sorted.filter((t) => selected.has(t.id));
@@ -300,7 +317,8 @@ export function ListView({
               key={t.id}
               className="cursor-pointer border-b last:border-0 hover:bg-accent/40"
               onClick={() => onEdit(t)}
-              title="Clique pra editar"
+              onContextMenu={(e) => rowMenu.openFor(e, t)}
+              title="Clique pra editar · botão direito pra mais opções"
             >
               <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <input
@@ -324,6 +342,7 @@ export function ListView({
         </tbody>
       </table>
       {colMenu.element}
+      {rowMenu.element}
     </div>
     </div>
     </PendingTasksProvider>

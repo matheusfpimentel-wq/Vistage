@@ -12,6 +12,7 @@ import { useTableSort } from "@/lib/useTableSort";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
+import { useRowMenu } from "@/lib/rowMenu";
 
 type Props = {
   transactions: FinanceTransactionWithCategory[];
@@ -200,6 +201,22 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
   const colMenu = useColumnMenu({ vis });
   const shownOrder = vis.filterVisible(oc.order);
 
+  // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
+  // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const rowMenu = useRowMenu({
+    onEdit,
+    onDelete,
+    card: (row: FinanceTransactionWithCategory) => ({
+      title: row.description ?? EMPTY_VALUE,
+      fields: oc.order
+        .filter((id) => id !== "actions" && colDefs[id].header)
+        .map((id) => ({
+          label: colDefs[id].header,
+          value: colDefs[id].cell(row, onEdit, onDelete),
+        })),
+    }),
+  });
+
 
   // Virtualização: o extrato pode ter milhares de linhas (anos de lançamentos).
   // Renderizamos só a janela visível + overscan; measureElement corrige a altura
@@ -281,7 +298,8 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
                 ref={rowVirtualizer.measureElement}
                 className="cursor-pointer border-t transition-colors hover:bg-muted/40"
                 onClick={() => onEdit(t)}
-                title="Clique pra editar"
+                onContextMenu={(e) => rowMenu.openFor(e, t)}
+                title="Clique pra editar · botão direito pra mais opções"
               >
                 {shownOrder.map((id) => {
                   const c = colDefs[id];
@@ -302,6 +320,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
         </tbody>
       </table>
       {colMenu.element}
+      {rowMenu.element}
     </div>
   );
 }
