@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarRange,
+  CheckCircle2,
   Film,
   Loader2,
   Music,
@@ -26,6 +27,7 @@ const KIND_META: Record<
   party: { icon: PartyPopper, label: "Festa", dot: "bg-pink-500", chip: "border-pink-500/40 text-pink-400" },
   okr: { icon: Sparkles, label: "Meta", dot: "bg-amber-500", chip: "border-amber-500/40 text-amber-400" },
   highlight: { icon: Star, label: "Destaque", dot: "bg-yellow-500", chip: "border-yellow-500/40 text-yellow-500" },
+  task: { icon: CheckCircle2, label: "Tarefa", dot: "bg-sky-500", chip: "border-sky-500/40 text-sky-400" },
 };
 
 const KIND_FILTERS: { value: MilestoneKind | "all"; label: string }[] = [
@@ -34,6 +36,7 @@ const KIND_FILTERS: { value: MilestoneKind | "all"; label: string }[] = [
   { value: "release", label: "Lançamentos" },
   { value: "content", label: "Conteúdos" },
   { value: "party", label: "Festas" },
+  { value: "task", label: "Tarefas" },
   { value: "highlight", label: "Destaques" },
 ];
 
@@ -96,7 +99,7 @@ export function CareerTimelinePage() {
         <p className="text-sm text-muted-foreground">
           {items.length === 0
             ? "Seus marcos aparecem aqui conforme você realiza GIGs, lança músicas e publica conteúdo."
-            : `${items.length} marcos · ${counts.gig ?? 0} GIGs · ${counts.release ?? 0} lançamentos · ${counts.content ?? 0} conteúdos · ${counts.party ?? 0} festas · ${counts.highlight ?? 0} destaques`}
+            : `${items.length} marcos · ${counts.gig ?? 0} GIGs · ${counts.release ?? 0} lançamentos · ${counts.content ?? 0} conteúdos · ${counts.party ?? 0} festas · ${counts.task ?? 0} tarefas · ${counts.highlight ?? 0} destaques`}
         </p>
       </div>
 

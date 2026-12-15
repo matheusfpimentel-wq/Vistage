@@ -131,6 +131,17 @@ export function ContentPage() {
     }
   }, []);
 
+  // ?open=<id> — calendário, linha do tempo e busca global abrem o conteúdo
+  // aqui. Depende de `items` porque a lista chega depois do primeiro render.
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId) return;
+    const c = items.find((x) => x.id === Number(openId));
+    if (!c) return;
+    openEdit(c);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, items]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     void loadIdentity().then((identity) => {
       const fromIdentity = Array.from(

@@ -61,7 +61,7 @@ async function syncKrCompletions(okrs: Okr[]): Promise<void> {
       // Um KR pode ter VÁRIAS tarefas vinculadas — conclui todas quando a meta bate.
       for (const r of rows) {
         await db.execute(
-          `UPDATE tasks SET status='Concluída', updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'`,
+          `UPDATE tasks SET status='Concluída', completed_at=COALESCE(completed_at, date('now','localtime')), updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'`,
           [r.task_id]
         ).catch(() => {});
       }

@@ -70,6 +70,16 @@ export function MeetingsPage() {
     setFormOpen(true);
     setSearchParams({}, { replace: true });
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?open=<id> — o calendário abre a reunião daquele dia por aqui.
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId) return;
+    const m = meetings.find((x) => x.id === Number(openId));
+    if (!m) return;
+    openEdit(m);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, meetings]); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState<Meeting | null>(null);
   const [followUpFor, setFollowUpFor] = useState<Meeting | null>(null);
 

@@ -25,6 +25,7 @@ import { TaskSprintView } from "./views/TaskSprintView";
 import {
   completeAndRecur,
   deleteTask,
+  getTask,
   listTasks,
   updateTask,
   type TaskFilters,
@@ -98,6 +99,16 @@ export function TasksPage() {
     setNewDate(searchParams.get("data"));
     setEditing(null);
     setFormOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?open=<id> — linha do tempo, calendário e busca global abrem a tarefa aqui.
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId) return;
+    void getTask(Number(openId)).then((t) => {
+      if (t) openEdit(t);
+    });
     setSearchParams({}, { replace: true });
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState<Task | null>(null);

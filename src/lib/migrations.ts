@@ -2680,6 +2680,14 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE venues ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 191,
+    description:
+      "tasks.completed_at — a data em que a tarefa foi DE FATO marcada como concluída, pra linha do tempo mostrar quando aconteceu e não quando era pra acontecer. Guardada como data local (YYYY-MM-DD, via date('now','localtime')) e não como CURRENT_TIMESTAMP: o carimbo UTC jogaria tudo que é concluído depois das 21h pro dia seguinte aqui no Brasil. Nullable de propósito — as tarefas concluídas ANTES desta migration não têm registro, e quem lê cai no due_date (COALESCE) em vez de inventar uma data. Aditiva/idempotente; coluna nova viaja sozinha no backup (SELECT *).",
+    sql: `
+      ALTER TABLE tasks ADD COLUMN completed_at TEXT;
+    `,
+  },
 ];
 
 

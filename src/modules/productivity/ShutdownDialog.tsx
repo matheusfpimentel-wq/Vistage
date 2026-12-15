@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ListChecks, Moon, Plus, X } from "lucide-react";
+import { Check, CheckCircle2, ListChecks, Moon, Plus, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
+import { completeAndRecur, getTask } from "@/modules/tasks/api";
 import {
   getJournal,
   getPriorities,
@@ -50,6 +51,8 @@ export function ShutdownDialog({
   );
   const [diary, setDiary] = useState("");
   const [saving, setSaving] = useState(false);
+  /** Ids sendo concluídos agora — trava o botão durante o await. */
+  const [completing, setCompleting] = useState<number[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -82,6 +85,36 @@ export function ShutdownDialog({
       return;
     }
     setSlot(idx, { title: t.title, task_id: t.id });
+  }
+
+  /**
+   * Conclui a tarefa aqui mesmo. Muita coisa em "o que ficou aberto" só está
+   * aberta porque ninguém marcou o checkbox — abrir Tarefas pra isso quebra o
+   * ritual de 90s. Passa por completeAndRecur (e não por um UPDATE direto) pra
+   * manter a recorrência, o avanço de stage da track e a reivindicação atômica.
+   */
+  async function completeTask(t: OpenTask) {
+    setCompleting((c) => [...c, t.id]);
+    try {
+      const full = await getTask(t.id);
+      if (!full) throw new Error("tarefa não encontrada");
+      const recurredId = await completeAndRecur(full);
+      setOpenTasks((list) => list.filter((x) => x.id !== t.id));
+      // Some do Top 3 junto: puxar pra amanhã algo que acabou de ser concluído
+      // seria contrassenso.
+      setSlots((sl) =>
+        sl.map((s) => (s.task_id === t.id ? { title: "", task_id: null } : s))
+      );
+      toast.success(
+        recurredId
+          ? `"${t.title}" concluída — a próxima ocorrência já está na fila.`
+          : `"${t.title}" concluída.`
+      );
+    } catch (e) {
+      toast.error(`Erro ao concluir: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setCompleting((c) => c.filter((id) => id !== t.id));
+    }
   }
 
   const usedTaskIds = new Set(slots.map((s) => s.task_id).filter((x): x is number => x != null));
@@ -152,6 +185,17 @@ export function ShutdownDialog({
                             <Plus className="h-4 w-4" /> Top 3
                           </>
                         )}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-ok hover:text-ok"
+                        title="Concluir agora"
+                        aria-label={`Concluir "${t.title}"`}
+                        disabled={completing.includes(t.id)}
+                        onClick={() => void completeTask(t)}
+                      >
+                        <Check className="h-4 w-4" />
                       </Button>
                     </li>
                   );

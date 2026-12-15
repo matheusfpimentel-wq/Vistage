@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db";
 
 /** Tipo de marco na linha do tempo da carreira. */
-export type MilestoneKind = "gig" | "release" | "content" | "party" | "okr" | "highlight";
+export type MilestoneKind = "gig" | "release" | "content" | "party" | "okr" | "highlight" | "task";
 
 export type Milestone = {
   /** chave estável para o React */
@@ -45,6 +45,16 @@ type PartyRow = {
   title: string;
   date: string | null;
   venue_name: string | null;
+};
+
+type DoneTaskRow = {
+  id: number;
+  title: string;
+  category: string | null;
+  /** completed_at (v191) quando existe; senão due_date. Ver a query. */
+  happened_on: string;
+  /** 1 quando a data veio do vencimento, não do carimbo de conclusão. */
+  from_due: number;
 };
 
 /**
@@ -124,6 +134,35 @@ export async function loadCareerTimeline(): Promise<Milestone[]> {
       title: p.title,
       subtitle: p.venue_name ? `Festa · ${p.venue_name}` : "Festa realizada",
       to: `/festas?open=${p.id}`,
+    });
+  }
+
+  // ── Tarefas concluídas ────────────────────────────────────────────
+  // A data é a da conclusão de verdade (completed_at, v191). Pras tarefas
+  // concluídas ANTES da v191 não existe carimbo — e pras que foram cadastradas
+  // depois de já terem acontecido, o carimbo seria o dia do cadastro, não o do
+  // feito. Nos dois casos cai no vencimento, que é a melhor aproximação que o
+  // banco tem. from_due marca quais são aproximação, pro subtítulo dizer.
+  const doneTasks = await db.select<DoneTaskRow[]>(
+    `SELECT id, title, category,
+            COALESCE(completed_at, due_date) AS happened_on,
+            CASE WHEN completed_at IS NULL THEN 1 ELSE 0 END AS from_due
+       FROM tasks
+      WHERE status = 'Concluída'
+        AND COALESCE(completed_at, due_date) IS NOT NULL`
+  );
+  for (const t of doneTasks) {
+    out.push({
+      key: `task-${t.id}`,
+      date: t.happened_on.slice(0, 10),
+      kind: "task",
+      title: t.title,
+      subtitle: t.from_due
+        ? `Tarefa concluída · data de vencimento${t.category ? ` · ${t.category}` : ""}`
+        : t.category
+          ? `Tarefa concluída · ${t.category}`
+          : "Tarefa concluída",
+      to: `/tarefas?open=${t.id}`,
     });
   }
 
