@@ -2670,6 +2670,16 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_equipment_wishlist_status ON equipment_wishlist(status);
     `,
   },
+  {
+    version: 190,
+    description:
+      "Venues — 'Aceita eventos' (accepts_events) e a descrição do tipo de parceria (partnership_type), que só faz sentido quando o venue aceita: um venue que aluga a casa pra festa de terceiro é um lead de produção, não só de GIG, e hoje isso ficava enterrado em notes. Mais sort_order, a posição MANUAL do venue na visão de cards e na lista — 0 pra todo mundo, que é 'ninguém foi posicionado ainda', e aí o desempate segue sendo prioridade + nome como antes. Colunas novas viajam sozinhas no backup (SELECT *) e venues já está em TABLES e no CSV. Aditivas/idempotentes.",
+    sql: `
+      ALTER TABLE venues ADD COLUMN accepts_events INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE venues ADD COLUMN partnership_type TEXT;
+      ALTER TABLE venues ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 

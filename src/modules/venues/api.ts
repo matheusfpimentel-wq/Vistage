@@ -11,7 +11,31 @@ import type {
 export type VenueFilters = {
   city?: string;
   search?: string;
+  /** Tipos de venue aceitos. Lista vazia = todos (filtro desligado). */
+  venueTypes?: string[];
+  /** Prioridades aceitas. Lista vazia = todas. */
+  priorities?: string[];
+  state?: string;
+  minCapacity?: number | null;
+  maxCapacity?: number | null;
+  /** `true` só os que aceitam evento, `false` só os que não, omitido = todos. */
+  acceptsEvents?: boolean;
+  /** `"open"` esconde os fechados, `"closed"` mostra só eles, omitido = todos. */
+  closed?: "open" | "closed";
 };
+
+/** Quantos filtros estão realmente ligados — pro contador do botão "Filtros". */
+export function countActiveVenueFilters(f: VenueFilters): number {
+  let n = 0;
+  if (f.city?.trim()) n++;
+  if (f.state?.trim()) n++;
+  if (f.venueTypes && f.venueTypes.length > 0) n++;
+  if (f.priorities && f.priorities.length > 0) n++;
+  if (f.minCapacity != null || f.maxCapacity != null) n++;
+  if (f.acceptsEvents !== undefined) n++;
+  if (f.closed) n++;
+  return n;
+}
 
 /** Nota técnica acumulada num venue (som/energia/setup), com origem numa GIG. */
 export type VenueTechNote = {
@@ -72,11 +96,65 @@ export async function listVenues(filters: VenueFilters = {}): Promise<Venue[]> {
     );
   }
 
+  if (filters.state && filters.state.trim().length > 0) {
+    params.push(`%${filters.state.trim()}%`);
+    where.push(`state LIKE $${params.length}`);
+  }
+  // Lista vazia significa filtro DESLIGADO, não "nenhum tipo serve" — senão
+  // desmarcar o último tipo esvaziaria a tela em vez de voltar ao normal.
+  if (filters.venueTypes && filters.venueTypes.length > 0) {
+    const ph = filters.venueTypes.map((t) => {
+      params.push(t);
+      return `$${params.length}`;
+    });
+    where.push(`venue_type IN (${ph.join(", ")})`);
+  }
+  if (filters.priorities && filters.priorities.length > 0) {
+    const ph = filters.priorities.map((p) => {
+      params.push(p);
+      return `$${params.length}`;
+    });
+    where.push(`priority IN (${ph.join(", ")})`);
+  }
+  if (filters.minCapacity != null) {
+    params.push(filters.minCapacity);
+    where.push(`capacity >= $${params.length}`);
+  }
+  if (filters.maxCapacity != null) {
+    params.push(filters.maxCapacity);
+    where.push(`capacity <= $${params.length}`);
+  }
+  if (filters.acceptsEvents !== undefined) {
+    params.push(filters.acceptsEvents ? 1 : 0);
+    where.push(`accepts_events = $${params.length}`);
+  }
+  if (filters.closed === "open") where.push("is_closed = 0");
+  if (filters.closed === "closed") where.push("is_closed = 1");
+
   const sql =
     "SELECT * FROM venues" +
     (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
     " ORDER BY name COLLATE NOCASE ASC";
   return db.select<Venue[]>(sql, params);
+}
+
+/**
+ * Grava a ordem MANUAL dos venues: a posição de cada id vira o sort_order,
+ * começando em 1 (0 fica reservado pra "nunca foi posicionado").
+ *
+ * Tudo num lote só: meia dúzia de UPDATEs soltos deixaria a lista numa ordem
+ * inválida se um deles falhasse no meio.
+ */
+export async function reorderVenues(orderedIds: number[]): Promise<void> {
+  if (orderedIds.length === 0) return;
+  const db = getDb();
+  await db.executeBatch(
+    orderedIds.map((id, i) => ({
+      sql: "UPDATE venues SET sort_order = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
+      params: [i + 1, id],
+    }))
+  );
+  emitDataChanged();
 }
 
 export async function getVenue(id: number): Promise<Venue | null> {

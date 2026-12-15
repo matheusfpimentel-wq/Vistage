@@ -151,6 +151,12 @@ export function VenueDetail({ open, onOpenChange, venueId, onEdit }: Props) {
               {venue.instagram && (
                 <Row label="Instagram" value={venue.instagram} />
               )}
+              {venue.accepts_events === 1 && (
+                <Row
+                  label="Aceita eventos"
+                  value={venue.partnership_type?.trim() || "Sim"}
+                />
+              )}
               {venue.concept && (
                 <Row label="Conceito" value={venue.concept} />
               )}

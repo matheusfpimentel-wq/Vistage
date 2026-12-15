@@ -63,6 +63,8 @@ export function QuickVenueForm({ open, onOpenChange, onCreated }: Props) {
         notes: null,
         photo_path: null,
         is_closed: 0,
+        accepts_events: 0,
+        partnership_type: null,
       });
       toast.success("Venue criado");
       setDirty(false);

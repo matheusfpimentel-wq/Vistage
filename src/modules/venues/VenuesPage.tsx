@@ -11,11 +11,30 @@ import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import { VenueForm } from "./forms/VenueForm";
 import { VenueDetail } from "./forms/VenueDetail";
-import { deleteVenue, getVenue, listVenues, updateVenue, type VenueFilters } from "./api";
-import type { Venue, VenueType } from "./types";
+import {
+  countActiveVenueFilters,
+  deleteVenue,
+  getVenue,
+  listVenues,
+  updateVenue,
+  type VenueFilters,
+} from "./api";
+import {
+  VENUE_PRIORITIES,
+  VENUE_TYPES,
+  type Venue,
+  type VenueType,
+} from "./types";
 import { VenuePriorityBadge, prioritySortWeight } from "./components/VenueStar";
 import { SortableHeader, useTableSort } from "@/lib/useTableSort";
 import { useNewItemShortcut } from "@/lib/shortcuts";
@@ -29,6 +48,50 @@ import { ViewToggle } from "@/components/shared/ViewToggle";
 
 type ViewMode = "cards" | "list" | "map";
 
+/**
+ * Filtro de várias escolhas em fichas. Nenhuma marcada = filtro DESLIGADO (todos
+ * passam), não "nenhum serve" — desmarcar a última ficha tem que voltar ao
+ * normal, não esvaziar a tela.
+ */
+function FilterChips({
+  label,
+  options,
+  selected,
+  onToggle,
+}: {
+  label: string;
+  options: readonly string[];
+  selected: string[];
+  onToggle: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+      <div className="flex flex-wrap gap-1">
+        {options.map((o) => {
+          const on = selected.includes(o);
+          return (
+            <button
+              key={o}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(o)}
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-xs transition-colors",
+                on
+                  ? "border-primary bg-primary/15 text-foreground"
+                  : "text-muted-foreground hover:bg-accent"
+              )}
+            >
+              {o}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const CARD_GROUPS: Array<VenueType | "__other__"> = [
   "Club", "Bar", "Espaço para eventos", "Festival", "Teatro", "Outro", "__other__",
 ];
@@ -37,7 +100,15 @@ export function VenuesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ city: "", search: "" });
+  const [filters, setFilters] = useState<VenueFilters>({
+    city: "",
+    search: "",
+    state: "",
+    venueTypes: [],
+    priorities: [],
+    minCapacity: null,
+    maxCapacity: null,
+  });
   const [view, setView] = useModuleView<ViewMode>("venues", "cards");
 
   const [formOpen, setFormOpen] = useState(false);
@@ -49,10 +120,20 @@ export function VenuesPage() {
   // Frozen card order — only rebuilt when a full fetch happens
   const cardOrderRef = useRef<Venue[]>([]);
 
-  const queryFilters: VenueFilters = useMemo(
-    () => ({ city: filters.city, search: filters.search }),
-    [filters]
-  );
+  // O estado JÁ é o shape que a consulta usa — manter duas formas do mesmo
+  // filtro foi o que fez a cidade sumir da busca em versões anteriores.
+  const queryFilters: VenueFilters = filters;
+
+  /** Liga/desliga um valor num filtro de lista (tipos, prioridades). */
+  function toggleInList(key: "venueTypes" | "priorities", value: string) {
+    setFilters((f) => {
+      const cur = f[key] ?? [];
+      return {
+        ...f,
+        [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value],
+      };
+    });
+  }
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -163,20 +244,135 @@ export function VenuesPage() {
       <ModuleToolbar
         primaryAction={{ label: "Novo venue", icon: Plus, onClick: openCreate }}
         search={{
-          value: filters.search,
+          value: filters.search ?? "",
           onChange: (v) => setFilters((f) => ({ ...f, search: v })),
           placeholder: "Buscar venue, dono, notas…",
         }}
-        filtersActiveCount={filters.city.trim() ? 1 : 0}
+        filtersActiveCount={countActiveVenueFilters(filters)}
         filters={
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">Cidade</label>
-            <Input
-              placeholder="Cidade"
-              value={filters.city}
-              onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))}
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Cidade</label>
+                <Input
+                  placeholder="Cidade"
+                  value={filters.city ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Estado</label>
+                <Input
+                  placeholder="UF"
+                  value={filters.state ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, state: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <FilterChips
+              label="Tipo"
+              options={VENUE_TYPES as readonly string[]}
+              selected={filters.venueTypes ?? []}
+              onToggle={(v) => toggleInList("venueTypes", v)}
             />
-          </div>
+            <FilterChips
+              label="Prioridade"
+              options={VENUE_PRIORITIES as readonly string[]}
+              selected={filters.priorities ?? []}
+              onToggle={(v) => toggleInList("priorities", v)}
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Capacidade mín.
+                </label>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="—"
+                  value={filters.minCapacity ?? ""}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      minCapacity: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Capacidade máx.
+                </label>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="—"
+                  value={filters.maxCapacity ?? ""}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      maxCapacity: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Aceita eventos
+                </label>
+                <Select
+                  value={
+                    filters.acceptsEvents === undefined
+                      ? "all"
+                      : filters.acceptsEvents
+                        ? "yes"
+                        : "no"
+                  }
+                  onValueChange={(v) =>
+                    setFilters((f) => ({
+                      ...f,
+                      acceptsEvents: v === "all" ? undefined : v === "yes",
+                    }))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tanto faz</SelectItem>
+                    <SelectItem value="yes">Só os que aceitam</SelectItem>
+                    <SelectItem value="no">Só os que não aceitam</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Situação</label>
+                <Select
+                  value={filters.closed ?? "all"}
+                  onValueChange={(v) =>
+                    setFilters((f) => ({
+                      ...f,
+                      closed: v === "all" ? undefined : (v as "open" | "closed"),
+                    }))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Abertos e fechados</SelectItem>
+                    <SelectItem value="open">Só abertos</SelectItem>
+                    <SelectItem value="closed">Só fechados</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </>
         }
         leftControls={
           <ViewToggle
