@@ -186,6 +186,7 @@ export function SortableTh({
   locked,
   className,
   onClick,
+  onContextMenu,
   title,
   children,
 }: {
@@ -193,6 +194,8 @@ export function SortableTh({
   locked?: boolean;
   className?: string;
   onClick?: () => void;
+  /** Botão direito no cabeçalho — escolher colunas (ver `useColumnMenu`). */
+  onContextMenu?: (e: React.MouseEvent) => void;
   title?: string;
   children: React.ReactNode;
 }) {
@@ -213,6 +216,7 @@ export function SortableTh({
       style={style}
       className={cn("relative select-none", className)}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       title={title}
       // Travada: th comum (sem role/listeners de arrasto), só ordena por clique.
       {...(locked ? {} : attributes)}

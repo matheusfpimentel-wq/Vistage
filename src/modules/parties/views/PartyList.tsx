@@ -8,6 +8,8 @@ import { EMPTY_VALUE, formatDate, formatCurrency } from "@/lib/format";
 import { type PartyDeserialized, partyStatusColor, estimatedRevenue } from "../types";
 import { useTableSort } from "@/lib/useTableSort";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { useColumnMenu } from "@/lib/columnMenu";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 type Props = {
@@ -139,6 +141,19 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
       locked: colDefs[id].locked,
     }))
   );
+  // Quais colunas aparecem. Mesma lista alimenta <colgroup>, cabeçalho e
+  // corpo: filtrar num lugar só é o que impede os três de dessincronizarem.
+  const vis = useColumnVisibility(
+    "parties",
+    ["status", "title", "date", "venue", "capacity", "revenue", "actions"].map((id) => ({
+      id,
+      label: colDefs[id].header || id,
+      locked: colDefs[id].locked,
+    }))
+  );
+  const colMenu = useColumnMenu({ vis });
+  const shownOrder = vis.filterVisible(oc.order);
+
 
   if (parties.length === 0) {
     return (
@@ -155,7 +170,7 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
         <thead>
           <OrderableHeader oc={oc}>
             <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 const active = !!c.sortKey && sortKey === c.sortKey;
                 return (
@@ -165,7 +180,12 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
                     locked={c.locked}
                     className={cn(c.thClassName, c.sortKey && "cursor-pointer")}
                     onClick={c.sortKey ? () => handleSort(c.sortKey!) : undefined}
-                    title={c.locked ? undefined : "Clique pra ordenar · arraste pra reposicionar"}
+                    onContextMenu={(e) => colMenu.openFor(e, id)}
+                    title={
+                      c.locked
+                        ? "Botão direito: escolher colunas"
+                        : "Clique pra ordenar · arraste pra reposicionar · botão direito pra escolher colunas"
+                    }
                   >
                     {c.sortKey ? (
                       <SortLabel label={c.header} active={active} dir={active ? sortDir : null} />
@@ -186,7 +206,7 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
               {...interactiveRowProps(() => onEdit(p))}
               title="Clique pra editar"
             >
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 return (
                   <td key={id} className={c.tdClassName}>
@@ -198,6 +218,7 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
           ))}
         </tbody>
       </table>
+      {colMenu.element}
     </div>
   );
 }

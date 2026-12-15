@@ -13,6 +13,8 @@ import { PendingTasksProvider } from "@/modules/tasks/components/PendingTasksCon
 import { useTableSort } from "@/lib/useTableSort";
 import { ColResizer, useResizableColumns } from "@/lib/resizableColumns";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { useColumnMenu } from "@/lib/columnMenu";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 const RELEASED_STAGES = ["Lançamento", "Pós-lançamento"] as const;
@@ -198,7 +200,20 @@ export function ListView({
     "music",
     cols.defs.map((c) => ({ id: c.id, locked: colDefs[c.id].locked }))
   );
-  const tableWidth = oc.order.reduce((s, id) => s + cols.widths[id], 0);
+  // Quais colunas aparecem. Mesma lista alimenta <colgroup>, cabeçalho e
+  // corpo: filtrar num lugar só é o que impede os três de dessincronizarem.
+  const vis = useColumnVisibility(
+    "music",
+    cols.defs.map((c) => c.id).map((id) => ({
+      id,
+      label: colDefs[id].header || id,
+      locked: colDefs[id].locked,
+    }))
+  );
+  const colMenu = useColumnMenu({ vis, onResetWidths: cols.resetAll });
+  const shownOrder = vis.filterVisible(oc.order);
+
+  const tableWidth = shownOrder.reduce((s, id) => s + cols.widths[id], 0);
 
   const selectedTracks = sorted.filter((t) => selected.has(t.id));
   const allSelected = sorted.length > 0 && selected.size === sorted.length;
@@ -234,7 +249,7 @@ export function ListView({
       >
         <colgroup>
           <col style={{ width: 36 }} />
-          {oc.order.map((id) => (
+          {shownOrder.map((id) => (
             <col key={id} style={cols.colStyle(id)} />
           ))}
         </colgroup>
@@ -250,7 +265,7 @@ export function ListView({
                   aria-label="Selecionar todas"
                 />
               </th>
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 const active = !!c.sortKey && sortKey === c.sortKey;
                 return (
@@ -260,7 +275,12 @@ export function ListView({
                     locked={c.locked}
                     className={cn(c.thClassName, c.sortKey && "cursor-pointer")}
                     onClick={c.sortKey ? () => handleSort(c.sortKey!) : undefined}
-                    title={c.locked ? undefined : "Clique pra ordenar · arraste pra reposicionar"}
+                    onContextMenu={(e) => colMenu.openFor(e, id)}
+                    title={
+                      c.locked
+                        ? "Botão direito: escolher colunas"
+                        : "Clique pra ordenar · arraste pra reposicionar · botão direito pra escolher colunas"
+                    }
                   >
                     {c.sortKey ? (
                       <SortLabel label={c.header} active={active} dir={active ? sortDir : null} />
@@ -291,7 +311,7 @@ export function ListView({
                   aria-label={`Selecionar ${trackDisplayName(t)}`}
                 />
               </td>
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 return (
                   <td key={id} className={c.tdClassName(t)}>
@@ -303,6 +323,7 @@ export function ListView({
           ))}
         </tbody>
       </table>
+      {colMenu.element}
     </div>
     </div>
     </PendingTasksProvider>

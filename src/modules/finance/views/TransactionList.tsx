@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useTableSort } from "@/lib/useTableSort";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { useColumnMenu } from "@/lib/columnMenu";
 
 type Props = {
   transactions: FinanceTransactionWithCategory[];
@@ -185,6 +187,19 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
       locked: colDefs[id].locked,
     }))
   );
+  // Quais colunas aparecem. Mesma lista alimenta <colgroup>, cabeçalho e
+  // corpo: filtrar num lugar só é o que impede os três de dessincronizarem.
+  const vis = useColumnVisibility(
+    "finance",
+    ["kind", "date", "description", "status", "amount", "category", "actions"].map((id) => ({
+      id,
+      label: colDefs[id].header || id,
+      locked: colDefs[id].locked,
+    }))
+  );
+  const colMenu = useColumnMenu({ vis });
+  const shownOrder = vis.filterVisible(oc.order);
+
 
   // Virtualização: o extrato pode ter milhares de linhas (anos de lançamentos).
   // Renderizamos só a janela visível + overscan; measureElement corrige a altura
@@ -214,7 +229,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           existe no DOM, sem isso as colunas “pulariam” conforme se rola. */}
       <table className="w-full table-fixed text-sm">
         <colgroup>
-          {oc.order.map((id) => {
+          {shownOrder.map((id) => {
             const w = colDefs[id].width;
             const style: CSSProperties | undefined = w != null ? { width: w } : undefined;
             return <col key={id} style={style} />;
@@ -223,7 +238,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
         <thead className="sticky top-0 z-10 bg-muted text-xs uppercase tracking-wide text-muted-foreground">
           <OrderableHeader oc={oc}>
             <tr>
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 const active = !!c.sortKey && sortKey === c.sortKey;
                 return (
@@ -233,7 +248,12 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
                     locked={c.locked}
                     className={cn(c.thClassName, c.sortKey && "cursor-pointer")}
                     onClick={c.sortKey ? () => handleSort(c.sortKey!) : undefined}
-                    title={c.locked ? undefined : "Clique pra ordenar · arraste pra reposicionar"}
+                    onContextMenu={(e) => colMenu.openFor(e, id)}
+                    title={
+                      c.locked
+                        ? "Botão direito: escolher colunas"
+                        : "Clique pra ordenar · arraste pra reposicionar · botão direito pra escolher colunas"
+                    }
                   >
                     {c.sortKey ? (
                       <SortLabel label={c.header} active={active} dir={active ? sortDir : null} />
@@ -263,7 +283,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
                 onClick={() => onEdit(t)}
                 title="Clique pra editar"
               >
-                {oc.order.map((id) => {
+                {shownOrder.map((id) => {
                   const c = colDefs[id];
                   return (
                     <td key={id} className={c.tdClassName}>
@@ -281,6 +301,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           )}
         </tbody>
       </table>
+      {colMenu.element}
     </div>
   );
 }
