@@ -5,7 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  PanelLeftOpen,
+  PanelBottomClose,
+  PanelLeftClose,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -22,6 +23,8 @@ import {
   NAV_ORDER_CHANGED,
   type NavItem,
 } from "@/lib/nav";
+import { highlightSwatch, useNavHighlights } from "@/lib/navHighlight";
+import { useNavContextMenu } from "./navContextMenu";
 
 // Parâmetros da magnificação estilo dock do macOS.
 const RANGE = 110; // px de influência do cursor (ao longo do eixo)
@@ -58,7 +61,9 @@ export function SidebarRail({
 }) {
   /** true = dock deitado no rodapé. Usado em cada eixo abaixo. */
   const H = orientation === "horizontal";
-  const setSidebarLayout = useThemeStore((s) => s.setSidebarLayout);
+  const hideSidebar = useThemeStore((s) => s.hideSidebar);
+  const highlights = useNavHighlights();
+  const navMenu = useNavContextMenu({ compact: true });
   const [nav, setNav] = useState<NavItem[]>(DEFAULT_NAV);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -252,7 +257,11 @@ export function SidebarRail({
             // ícone magnificado aparecia cortado pela seta.
             className={cn(
               "pointer-events-auto relative z-20 flex items-center gap-2",
-              H ? "flex-row px-3" : "flex-col py-3",
+              // Só no dock: sobra no FIM maior que no começo, pra o último
+              // ícone passar da borda ao rolar em vez de encostar nela — e
+              // magnificado ele ocupa 1,55× do próprio tamanho. A coluna segue
+              // simétrica, senão o `my-auto` deixaria os ícones fora do centro.
+              H ? "flex-row pl-3 pr-10" : "flex-col py-3",
               !scrollable && (H ? "mx-auto" : "my-auto")
             )}
             onMouseMove={(e) => {
@@ -282,6 +291,7 @@ export function SidebarRail({
               const Icon = item.icon;
               itemIdx += 1;
               const refIdx = itemIdx;
+              const swatch = highlightSwatch(item.to, highlights);
               return (
                 <div
                   key={item.to}
@@ -299,7 +309,8 @@ export function SidebarRail({
                         to={item.to}
                         end={item.end}
                         onClick={onNavigate}
-                        className="group relative inline-flex h-11 w-11 items-center justify-center rounded-2xl"
+                        onContextMenu={(e) => navMenu.openFor(e, item)}
+                        className="group relative inline-flex h-11 w-11 items-center justify-center rounded-full"
                       >
                         {({ isActive }) => (
                           <>
@@ -320,6 +331,16 @@ export function SidebarRail({
                               aria-hidden
                               className="pointer-events-none absolute inset-x-1 top-1 h-[42%] rounded-[inherit] bg-gradient-to-b from-white/55 to-transparent opacity-70 dark:opacity-0"
                             />
+                            {/* Destaque: anel na cor escolhida. Só quando o tile
+                                NÃO está ativo — ativo já tem o anel da cor de
+                                destaque do app, e dois anéis viram sujeira. */}
+                            {swatch && !isActive && (
+                              <span
+                                aria-hidden
+                                className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset"
+                                style={{ ["--tw-ring-color" as string]: `hsl(${swatch})` }}
+                              />
+                            )}
                             <Icon
                               className={cn(
                                 "relative block h-[1.15rem] w-[1.15rem] shrink-0 transition-colors",
@@ -327,6 +348,7 @@ export function SidebarRail({
                                   ? "text-primary drop-shadow-sm"
                                   : "text-muted-foreground group-hover:text-foreground"
                               )}
+                              style={swatch && !isActive ? { color: `hsl(${swatch})` } : undefined}
                             />
                           </>
                         )}
@@ -352,7 +374,10 @@ export function SidebarRail({
             <ArrowEnd className="h-4 w-4" />
           </div>
         )}
-        {/* fim fixo: expandir menu (sempre acessível, fora da rolagem) */}
+        {/* fim fixo: RETRAIR (sempre acessível, fora da rolagem). Antes este
+            botão levava pro menu clássico, o que desfazia a escolha de quem
+            prefere ícones ou rodapé: "expandir" virava "virar clássico". Agora
+            ele esconde o menu, e reabrir devolve o modo que você escolheu. */}
         <div
           className={cn(
             "flex shrink-0 items-center",
@@ -367,16 +392,17 @@ export function SidebarRail({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={() => setSidebarLayout("classic")}
-                aria-label="Expandir menu (mostrar nomes)"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-muted-foreground shadow-sm backdrop-blur-md transition-transform duration-150 ease-out hover:scale-110 hover:text-foreground dark:bg-white/[0.06]"
+                onClick={hideSidebar}
+                aria-label="Ocultar menu"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-muted-foreground shadow-sm backdrop-blur-md transition-transform duration-150 ease-out hover:scale-110 hover:text-foreground dark:bg-white/[0.06]"
               >
-                <PanelLeftOpen className="h-4 w-4" />
+                {H ? <PanelBottomClose className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </button>
             </TooltipTrigger>
-            <TooltipContent side={tooltipSide}>Expandir (mostrar nomes)</TooltipContent>
+            <TooltipContent side={tooltipSide}>Ocultar menu</TooltipContent>
           </Tooltip>
         </div>
+        {navMenu.element}
       </div>
     </TooltipProvider>
   );

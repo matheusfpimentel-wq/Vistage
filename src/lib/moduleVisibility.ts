@@ -30,6 +30,12 @@ export const MODULE_LABELS: Record<CriacaoModuleId, string> = {
   "/conteudo": "Conteúdo",
 };
 
+/**
+ * O que NUNCA some, por mais que se peça: sem o Dashboard não há de onde
+ * chegar em nada, e ocultá-lo deixaria o app sem porta de entrada.
+ */
+const NEVER_HIDDEN = new Set(["/"]);
+
 const KEY = "vistage.profile.hiddenModules";
 const VIS_EVENT = "vistage:visibility-changed";
 
@@ -50,18 +56,32 @@ export function isModuleVisible(moduleId: string): boolean {
 }
 
 function persistHidden(hidden: Set<string>): void {
-  // só guarda ids de CRIAÇÃO (defensivo — nunca oculta o resto do app)
-  const clean = [...hidden].filter((id) => (CRIACAO_MODULE_IDS as readonly string[]).includes(id));
+  // Antes só ids de CRIAÇÃO podiam ser ocultados. Agora qualquer módulo pode,
+  // porque o menu passou a oferecer "Ocultar" em todos — menos os que
+  // deixariam o app sem saída.
+  const clean = [...hidden].filter((id) => !NEVER_HIDDEN.has(id));
   persistDocSetting(KEY, JSON.stringify(clean));
   window.dispatchEvent(new CustomEvent(VIS_EVENT));
 }
 
-/** Liga/desliga um módulo individual. */
-export function setModuleHidden(moduleId: CriacaoModuleId, hidden: boolean): void {
+/**
+ * Liga/desliga um módulo individual. Aceita qualquer rota de módulo (não só as
+ * de CRIAÇÃO); `persistHidden` recusa as que não podem sumir.
+ */
+export function setModuleHidden(moduleId: string, hidden: boolean): void {
   const set = getHiddenModules();
   if (hidden) set.add(moduleId);
   else set.delete(moduleId);
   persistHidden(set);
+}
+
+/**
+ * Mostra tudo de novo. É a saída de emergência do "Ocultar": a tela de Perfil
+ * só lista os módulos de CRIAÇÃO, então um módulo de outro grupo ocultado pelo
+ * menu não teria onde ser religado.
+ */
+export function unhideAllModules(): void {
+  persistHidden(new Set());
 }
 
 /** Hook reativo: re-renderiza quando a visibilidade muda (toggle/hidratação). */

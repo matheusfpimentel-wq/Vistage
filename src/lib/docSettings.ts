@@ -32,7 +32,7 @@ function isPortableKey(key: string): boolean {
 
 // Chaves exatas gravadas por theme.ts (saveDocSetting privado) — mesma lógica
 // "soft" das acima, mas sem prefixo comum.
-const NON_CONTENT_EXACT_KEYS = ["theme", "accent", "sidebarLayout"];
+const NON_CONTENT_EXACT_KEYS = ["theme", "accent", "sidebarLayout", "sidebarRestore"];
 
 /**
  * true se a chave é preferência de tela/aparência (cor, coluna, filtro...),

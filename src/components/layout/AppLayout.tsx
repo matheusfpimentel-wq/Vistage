@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, Loader2, PanelLeftOpen, Plus, Search, Settings, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Loader2, PanelLeftOpen, Plus, Search, Settings, Zap } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { SidebarRail } from "./SidebarRail";
 import { MobileTabBar } from "./MobileTabBar";
@@ -40,6 +40,8 @@ export function AppLayout() {
   const shortcuts = useShortcutsConfig();
   const sidebarLayout = useThemeStore((s) => s.sidebarLayout);
   const setSidebarLayout = useThemeStore((s) => s.setSidebarLayout);
+  const sidebarRestore = useThemeStore((s) => s.sidebarRestore);
+  const restoreSidebar = useThemeStore((s) => s.restoreSidebar);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform);
 
   // Fecha o drawer mobile sempre que a rota muda.
@@ -82,7 +84,7 @@ export function AppLayout() {
           {sidebarLayout === "rail" ? (
             <SidebarRail />
           ) : (
-            <Sidebar onCollapse={() => setSidebarLayout("rail")} />
+            <Sidebar onCollapse={() => setSidebarLayout("hidden")} />
           )}
         </div>
       )}
@@ -101,7 +103,7 @@ export function AppLayout() {
         </div>
       )}
 
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="relative flex flex-1 flex-col overflow-hidden">
         <header className="relative z-20 flex h-16 items-center justify-between border-b px-4 sm:px-6">
           {/* LEFT */}
           <div className="flex items-center gap-2">
@@ -124,20 +126,6 @@ export function AppLayout() {
             >
               <Zap className="h-5 w-5" />
             </button>
-            {/* Sem menu lateral, este botão é a ÚNICA saída de volta — por
-                isso ele mora no cabeçalho, que existe em todos os modos, e não
-                dentro do menu que acabou de sumir. */}
-            {sidebarLayout === "hidden" && (
-              <button
-                type="button"
-                onClick={() => setSidebarLayout("classic")}
-                className="hidden h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground md:flex"
-                aria-label="Mostrar menu lateral"
-                title="Mostrar menu lateral"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </button>
-            )}
             {/* FileMenu */}
             <div className="hidden md:block">
               <FileMenu />
@@ -218,8 +206,16 @@ export function AppLayout() {
             <ThemeToggle />
           </div>
         </header>
-        {/* pb-20 no mobile reserva espaço para a barra inferior fixa */}
-        <main className="flex-1 overflow-auto p-3 pb-20 sm:p-6 md:pb-6">
+        {/* pb-20 no mobile reserva espaço para a barra inferior fixa. No modo
+            dock, o mesmo no desktop: o dock FLUTUA sobre o conteúdo, então sem
+            essa reserva o último item da página ficaria permanentemente
+            embaixo dele, sem jeito de alcançar. */}
+        <main
+          className={cn(
+            "flex-1 overflow-auto p-3 pb-20 sm:p-6",
+            sidebarLayout === "bottom" ? "md:pb-28" : "md:pb-6"
+          )}
+        >
           <ErrorBoundary resetKey={location.pathname}>
             {/* Suspense AQUI dentro (e não em volta de todo o app): ao abrir um
                 módulo pela 1ª vez na sessão, só a área de conteúdo mostra o
@@ -236,15 +232,42 @@ export function AppLayout() {
             </Suspense>
           </ErrorBoundary>
         </main>
-        {/* Dock no rodapé — o mesmo rail, deitado. Fica DEPOIS do <main> na
-            coluna, então o conteúdo encolhe sozinho e não precisa de padding
-            reservado como o da MobileTabBar (que é `fixed`). */}
+        {/* Dock no rodapé — o mesmo rail, deitado, FLUTUANDO sobre o conteúdo
+            (absolute, não mais um irmão que empurra o <main>). O preço é o
+            conteúdo embaixo dele, pago pelo `md:pb-28` acima. Translúcido com
+            desfoque: deixa ver que há página por baixo sem competir com os
+            ícones por legibilidade. */}
         {sidebarLayout === "bottom" && (
-          <div className="relative z-30 hidden border-t md:block">
+          <div className="absolute inset-x-0 bottom-0 z-30 hidden border-t bg-background/70 backdrop-blur-md md:block">
             <SidebarRail orientation="horizontal" />
           </div>
         )}
         <MobileTabBar />
+
+        {/* Menu oculto: o único caminho de volta. Fica NA BORDA DE ONDE O MENU
+            VAI ABRIR — embaixo se o seu modo é o dock, à esquerda se é coluna —
+            e a seta aponta pro sentido da abertura, pra o botão dizer sozinho o
+            que vai acontecer. Reabre no SEU modo, não no clássico. */}
+        {sidebarLayout === "hidden" && (
+          <button
+            type="button"
+            onClick={restoreSidebar}
+            className={cn(
+              "absolute z-40 hidden h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-background/70 text-muted-foreground shadow-md backdrop-blur-md transition hover:scale-110 hover:text-foreground md:flex",
+              sidebarRestore === "bottom"
+                ? "bottom-3 left-1/2 -translate-x-1/2"
+                : "left-3 top-1/2 -translate-y-1/2"
+            )}
+            aria-label="Mostrar menu"
+            title="Mostrar menu"
+          >
+            {sidebarRestore === "bottom" ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </button>
+        )}
       </div>
       <Toaster />
 

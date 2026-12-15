@@ -87,6 +87,31 @@ const SETTINGS_ITEM_GROUPS = "sidebar_item_groups";
 /** Disparado quando a ordem/grupos/labels do menu mudam. */
 export const NAV_ORDER_CHANGED = "vistage:nav-order-changed";
 
+/**
+ * Pedido de "entrar no modo reordenar". O arrastar mora no menu CLÁSSICO (é o
+ * único com alça e rótulo pra agarrar), mas o pedido pode vir de qualquer
+ * lugar — do menu de contexto no rail ou no dock, por exemplo. Quem está no
+ * modo compacto troca pro clássico antes de disparar.
+ */
+export const NAV_REORDER_REQUESTED = "vistage:nav-reorder-requested";
+
+let reorderPending = false;
+
+export function requestNavReorder(): void {
+  // Fica PENDENTE além de disparar o evento: pedir do rail troca o layout pro
+  // clássico, e o menu clássico só monta no render seguinte — o evento
+  // chegaria antes de existir alguém escutando. Quem monta consome a flag.
+  reorderPending = true;
+  window.dispatchEvent(new CustomEvent(NAV_REORDER_REQUESTED));
+}
+
+/** Havia um pedido pendente? Lê e limpa. */
+export function consumeNavReorderRequest(): boolean {
+  const had = reorderPending;
+  reorderPending = false;
+  return had;
+}
+
 // ============================================================
 // Nav order
 // ============================================================
