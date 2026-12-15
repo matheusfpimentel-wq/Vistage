@@ -108,6 +108,22 @@ export function IdeasPage() {
     void refresh();
   }, [refresh]);
 
+  /**
+   * O MURAL não mostra o que está na fila Ressurgir. A mesma ideia dormente
+   * aparecia nos dois lugares, com ações diferentes em cada um — e o ponto do
+   * Ressurgir é justamente ser a fila do que saiu de vista.
+   *
+   * Filtrado AQUI e não no `listIdeas`: aquela query alimenta também colisão,
+   * provocação e links, e sumir com ideia dormente deles seria outra coisa, que
+   * ninguém pediu. Kanban e Lista seguem com tudo, que é onde você quer o
+   * inventário inteiro.
+   */
+  const boardItems = useMemo(() => {
+    if (resurface.length === 0) return items;
+    const dormentes = new Set(resurface.map((i) => i.id));
+    return items.filter((i) => !dormentes.has(i.id));
+  }, [items, resurface]);
+
   // Deep-link ?open=<id> (vindo dos alertas) — abre a ideia específica assim
   // que a lista carrega.
   useEffect(() => {
@@ -321,7 +337,7 @@ export function IdeasPage() {
           </TabsList>
 
           <TabsContent value="board">
-            <IdeaBoard items={items} onEdit={openEdit} onConvertToTrack={openConvertToTrack} onToggleHot={handleToggleHot} onDelete={(id) => void handleDeleteById(id)} onCreate={openCreate} />
+            <IdeaBoard items={boardItems} onEdit={openEdit} onConvertToTrack={openConvertToTrack} onToggleHot={handleToggleHot} onDelete={(id) => void handleDeleteById(id)} onCreate={openCreate} />
           </TabsContent>
 
           <TabsContent value="kanban">

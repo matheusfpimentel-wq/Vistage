@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, ImageIcon, Paperclip, Upload, X } from "lucide-react";
+import { Download, ExternalLink, ImageIcon, Paperclip, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/confirm";
 import { Label } from "@/components/ui/label";
@@ -30,6 +30,14 @@ type Props = {
   emphasized?: boolean;
   /** Miniatura QUADRADA compacta (ex.: foto de perfil ao lado do nome). */
   square?: boolean;
+  /**
+   * Como a imagem ocupa a caixa.
+   *  - "cover" (padrão): preenche e RECORTA. Serve pra foto, onde cortar a
+   *    borda não tira informação.
+   *  - "contain": cabe inteira, sem cortar. É o certo pra marca — logotipo e
+   *    isótipo recortados viram outra marca.
+   */
+  fit?: "cover" | "contain";
 };
 
 /**
@@ -56,6 +64,7 @@ export function AttachmentField({
   variant = "image",
   emphasized,
   square,
+  fit = "cover",
 }: Props) {
   const preview = useImageUrl(variant === "image" ? value : null);
   const [working, setWorking] = useState(false);
@@ -166,6 +175,34 @@ export function AttachmentField({
     }
   }
 
+  /**
+   * Salva uma CÓPIA onde você escolher. O anexo mora dentro do documento, num
+   * caminho gerado — "abrir" te mostra o arquivo mas não te dá ele pra mandar
+   * pra alguém. Mesmo par (diálogo de salvar + copyFile) que a galeria da
+   * Identidade já usa.
+   */
+  async function handleDownload() {
+    if (!value) return;
+    try {
+      const [{ save: saveDialog }, { copyFile }] = await Promise.all([
+        import("@tauri-apps/plugin-dialog"),
+        import("@tauri-apps/plugin-fs"),
+      ]);
+      const name = baseName(value);
+      const ext = name.includes(".") ? name.split(".").pop()! : "";
+      const dest = await saveDialog({
+        title: `Salvar ${label}`,
+        defaultPath: name,
+        filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : undefined,
+      });
+      if (!dest) return; // cancelou
+      await copyFile(value, dest);
+      toast.success(`${name} salvo`);
+    } catch (e) {
+      toast.error(`Não consegui salvar: ${String(e)}`);
+    }
+  }
+
   // Realce de "solte aqui" — mesmo anel do estado enfatizado, mais forte.
   const dropRing = dragOver && "border-primary ring-2 ring-primary/50";
 
@@ -185,7 +222,11 @@ export function AttachmentField({
               <img
                 src={preview}
                 alt={label}
-                className={cn("w-full object-cover object-top", square ? "aspect-square" : "h-40")}
+                className={cn(
+                  "w-full",
+                  fit === "contain" ? "object-contain" : "object-cover object-top",
+                  square ? "aspect-square" : "h-40"
+                )}
               />
             ) : (
               <div className={cn("flex items-center justify-center text-sm text-muted-foreground", square ? "aspect-square" : "h-40")}>
@@ -194,6 +235,18 @@ export function AttachmentField({
               </div>
             )}
             <div className={cn("absolute flex gap-1", square ? "right-1 top-1" : "right-2 top-2")}>
+              {!square && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  onClick={() => void handleDownload()}
+                  aria-label="Baixar"
+                  title="Baixar uma cópia"
+                >
+                  <Download className="h-4 w-4" />
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="secondary"
@@ -259,6 +312,16 @@ export function AttachmentField({
             <span className="truncate">{filename}</span>
             <ExternalLink className="h-3 w-3 opacity-70" />
           </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => void handleDownload()}
+            aria-label="Baixar"
+            title="Baixar uma cópia"
+          >
+            <Download className="h-4 w-4" />
+          </Button>
           <Button
             type="button"
             variant="ghost"

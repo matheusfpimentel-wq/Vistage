@@ -105,6 +105,14 @@ export function EquipmentView() {
   const [fromWish, setFromWish] = useState<EquipmentWish | null>(null);
   const [prefill, setPrefill] = useState<FormState | null>(null);
   const [backfillOpen, setBackfillOpen] = useState(false);
+  /** Itens que fogem da regra "compra registrada → despesa lançada". */
+  const missingExpenseCount = useMemo(
+    () =>
+      items.filter(
+        (i) => i.purchase_date && i.purchase_value != null && i.transaction_id == null
+      ).length,
+    [items]
+  );
   // Despesa possivelmente duplicada: o item já está salvo, falta decidir o
   // lançamento. Fica no pai porque o formulário do item já fechou.
   const [dup, setDup] = useState<{ eq: Equipment; candidates: ExpenseCandidate[] } | null>(
@@ -245,16 +253,31 @@ export function EquipmentView() {
       </TabsList>
 
       <TabsContent value="items" className="space-y-4">
+        {/* A regra é: item com data E valor de compra tem despesa lançada no
+            Financeiro. Quando algum foge dela, isso precisa SALTAR aos olhos —
+            antes era um botão de contorno chamado "Despesas que faltam" espremido
+            ao lado do "+ Novo item", sem número, fácil de nunca notar. Continua
+            abrindo a tela de pré-visualização em vez de lançar sozinho: são
+            registros financeiros, e você confere a lista antes. */}
+        {missingExpenseCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/40 bg-warn/10 p-3">
+            <div className="flex items-start gap-2 text-sm">
+              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+              <span>
+                <strong>{missingExpenseCount}</strong>{" "}
+                {missingExpenseCount === 1 ? "item tem" : "itens têm"} data e valor de
+                compra sem despesa lançada no Financeiro.
+              </span>
+            </div>
+            <Button variant="outline" className="shrink-0" onClick={() => setBackfillOpen(true)}>
+              Conferir e lançar
+            </Button>
+          </div>
+        )}
+
         <div className="flex items-center justify-between">
           <div />
           <div className="flex gap-2">
-            {items.some(
-              (i) => i.purchase_date && i.purchase_value != null && i.transaction_id == null
-            ) && (
-              <Button variant="outline" onClick={() => setBackfillOpen(true)}>
-                <Wallet className="h-4 w-4" /> Despesas que faltam
-              </Button>
-            )}
             <Button
               onClick={() => {
                 setEditing(null);

@@ -295,19 +295,25 @@ export function IdentityPage() {
             <CardContent className="space-y-4">
               {/* Imagens lado a lado — mesma altura, sem buracos. */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <AttachmentField
-                  label="Logotipo"
-                  value={identity.logo_path}
-                  onChange={(v) => set("logo_path", v)}
-                  subdir="identity/logo"
-                  variant="image"
-                />
+                {/* Isótipo PRIMEIRO: é o símbolo, a peça que mais vai em
+                    avatar, favicon e marca d'água. `fit="contain"` nos dois —
+                    com o recorte padrão, marca com área de respiro aparecia
+                    cortada em cima. */}
                 <AttachmentField
                   label="Isótipo"
                   value={identity.isotype_path}
                   onChange={(v) => set("isotype_path", v)}
                   subdir="identity/isotype"
                   variant="image"
+                  fit="contain"
+                />
+                <AttachmentField
+                  label="Logotipo"
+                  value={identity.logo_path}
+                  onChange={(v) => set("logo_path", v)}
+                  subdir="identity/logo"
+                  variant="image"
+                  fit="contain"
                 />
               </div>
               {/* Documentos lado a lado — compactos, mesma altura. */}
