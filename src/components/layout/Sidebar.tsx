@@ -31,8 +31,12 @@ import {
   type GroupLabels,
   type ItemGroups,
   type NavItem,
+  NAV_REORDER_REQUESTED,
+  consumeNavReorderRequest,
 } from "@/lib/nav";
 import { useHiddenModules } from "@/lib/moduleVisibility";
+import { highlightSwatch, useNavHighlights } from "@/lib/navHighlight";
+import { useNavContextMenu } from "./navContextMenu";
 import { useHoverScroll } from "./useHoverScroll";
 
 // Item arrastável — usado só no modo de reordenação. A linha inteira é a alça.
@@ -70,6 +74,19 @@ export function Sidebar({
   const [nav, setNav] = useState<NavItem[]>(DEFAULT_NAV);
   const [groupLabels, setGroupLabels] = useState<GroupLabels>({});
   const [editing, setEditing] = useState(false);
+  const highlights = useNavHighlights();
+  const navMenu = useNavContextMenu({ compact: false });
+
+  // Pedido de reordenar vindo de fora (menu de contexto no rail/dock). A flag
+  // pendente cobre o caso de o pedido ter trocado o layout pro clássico: o
+  // evento sai antes deste componente existir, então ele também é consumido na
+  // montagem.
+  useEffect(() => {
+    if (consumeNavReorderRequest()) setEditing(true);
+    const onRequest = () => setEditing(true);
+    window.addEventListener(NAV_REORDER_REQUESTED, onRequest);
+    return () => window.removeEventListener(NAV_REORDER_REQUESTED, onRequest);
+  }, []);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     try {
@@ -163,12 +180,16 @@ export function Sidebar({
     void persist(next, newItemGroups);
   }
 
-  const renderLink = ({ to, label, icon: Icon, end }: NavItem) => (
+  const renderLink = (item: NavItem) => {
+    const { to, label, icon: Icon, end } = item;
+    const swatch = highlightSwatch(to, highlights);
+    return (
     <NavLink
       key={to}
       to={to}
       end={end}
       onClick={onNavigate}
+      onContextMenu={(e) => navMenu.openFor(e, item)}
       className={({ isActive }) =>
         cn(
           "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors select-none",
@@ -178,10 +199,20 @@ export function Sidebar({
         )
       }
     >
-      <Icon className="h-4 w-4 shrink-0" />
+      {/* Destaque: barra na borda esquerda, no mesmo lugar em que o item
+          ativo já desenha a dele — então nunca aparecem as duas brigando. */}
+      {swatch && (
+        <span
+          aria-hidden
+          className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full"
+          style={{ backgroundColor: `hsl(${swatch})` }}
+        />
+      )}
+      <Icon className="h-4 w-4 shrink-0" style={swatch ? { color: `hsl(${swatch})` } : undefined} />
       {label}
     </NavLink>
-  );
+    );
+  };
 
   return (
     <aside className="flex h-screen w-60 flex-col border-r bg-card">
@@ -335,6 +366,7 @@ export function Sidebar({
           {editing ? <Check className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5" />}
           {editing ? "Concluir" : "Reordenar"}
         </button>
+        {navMenu.element}
         {onCollapse && (
           <button
             type="button"

@@ -23,6 +23,8 @@ import {
   NAV_ORDER_CHANGED,
   type NavItem,
 } from "@/lib/nav";
+import { highlightSwatch, useNavHighlights } from "@/lib/navHighlight";
+import { useNavContextMenu } from "./navContextMenu";
 
 // Parâmetros da magnificação estilo dock do macOS.
 const RANGE = 110; // px de influência do cursor (ao longo do eixo)
@@ -60,6 +62,8 @@ export function SidebarRail({
   /** true = dock deitado no rodapé. Usado em cada eixo abaixo. */
   const H = orientation === "horizontal";
   const hideSidebar = useThemeStore((s) => s.hideSidebar);
+  const highlights = useNavHighlights();
+  const navMenu = useNavContextMenu({ compact: true });
   const [nav, setNav] = useState<NavItem[]>(DEFAULT_NAV);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -287,6 +291,7 @@ export function SidebarRail({
               const Icon = item.icon;
               itemIdx += 1;
               const refIdx = itemIdx;
+              const swatch = highlightSwatch(item.to, highlights);
               return (
                 <div
                   key={item.to}
@@ -304,6 +309,7 @@ export function SidebarRail({
                         to={item.to}
                         end={item.end}
                         onClick={onNavigate}
+                        onContextMenu={(e) => navMenu.openFor(e, item)}
                         className="group relative inline-flex h-11 w-11 items-center justify-center rounded-full"
                       >
                         {({ isActive }) => (
@@ -325,6 +331,16 @@ export function SidebarRail({
                               aria-hidden
                               className="pointer-events-none absolute inset-x-1 top-1 h-[42%] rounded-[inherit] bg-gradient-to-b from-white/55 to-transparent opacity-70 dark:opacity-0"
                             />
+                            {/* Destaque: anel na cor escolhida. Só quando o tile
+                                NÃO está ativo — ativo já tem o anel da cor de
+                                destaque do app, e dois anéis viram sujeira. */}
+                            {swatch && !isActive && (
+                              <span
+                                aria-hidden
+                                className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-inset"
+                                style={{ ["--tw-ring-color" as string]: `hsl(${swatch})` }}
+                              />
+                            )}
                             <Icon
                               className={cn(
                                 "relative block h-[1.15rem] w-[1.15rem] shrink-0 transition-colors",
@@ -332,6 +348,7 @@ export function SidebarRail({
                                   ? "text-primary drop-shadow-sm"
                                   : "text-muted-foreground group-hover:text-foreground"
                               )}
+                              style={swatch && !isActive ? { color: `hsl(${swatch})` } : undefined}
                             />
                           </>
                         )}
@@ -385,6 +402,7 @@ export function SidebarRail({
             <TooltipContent side={tooltipSide}>Ocultar menu</TooltipContent>
           </Tooltip>
         </div>
+        {navMenu.element}
       </div>
     </TooltipProvider>
   );
