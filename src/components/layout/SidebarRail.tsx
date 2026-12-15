@@ -5,7 +5,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  PanelLeftOpen,
+  PanelBottomClose,
+  PanelLeftClose,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -58,7 +59,7 @@ export function SidebarRail({
 }) {
   /** true = dock deitado no rodapé. Usado em cada eixo abaixo. */
   const H = orientation === "horizontal";
-  const setSidebarLayout = useThemeStore((s) => s.setSidebarLayout);
+  const hideSidebar = useThemeStore((s) => s.hideSidebar);
   const [nav, setNav] = useState<NavItem[]>(DEFAULT_NAV);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -356,7 +357,10 @@ export function SidebarRail({
             <ArrowEnd className="h-4 w-4" />
           </div>
         )}
-        {/* fim fixo: expandir menu (sempre acessível, fora da rolagem) */}
+        {/* fim fixo: RETRAIR (sempre acessível, fora da rolagem). Antes este
+            botão levava pro menu clássico, o que desfazia a escolha de quem
+            prefere ícones ou rodapé: "expandir" virava "virar clássico". Agora
+            ele esconde o menu, e reabrir devolve o modo que você escolheu. */}
         <div
           className={cn(
             "flex shrink-0 items-center",
@@ -371,14 +375,14 @@ export function SidebarRail({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={() => setSidebarLayout("classic")}
-                aria-label="Expandir menu (mostrar nomes)"
+                onClick={hideSidebar}
+                aria-label="Ocultar menu"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-muted-foreground shadow-sm backdrop-blur-md transition-transform duration-150 ease-out hover:scale-110 hover:text-foreground dark:bg-white/[0.06]"
               >
-                <PanelLeftOpen className="h-4 w-4" />
+                {H ? <PanelBottomClose className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </button>
             </TooltipTrigger>
-            <TooltipContent side={tooltipSide}>Expandir (mostrar nomes)</TooltipContent>
+            <TooltipContent side={tooltipSide}>Ocultar menu</TooltipContent>
           </Tooltip>
         </div>
       </div>

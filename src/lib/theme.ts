@@ -38,6 +38,9 @@ export type Accent =
  */
 export type SidebarLayout = "classic" | "rail" | "bottom" | "hidden";
 
+/** Os modos em que o menu aparece. "hidden" é estado, não preferência. */
+export type VisibleSidebarLayout = Exclude<SidebarLayout, "hidden">;
+
 const SIDEBAR_LAYOUTS: readonly SidebarLayout[] = ["classic", "rail", "bottom", "hidden"];
 
 /**
@@ -59,6 +62,7 @@ export function parseSidebarLayout(
 const LS_THEME = "vistage.theme";
 const LS_ACCENT = "vistage.accent";
 const LS_SIDEBAR = "vistage.sidebarLayout";
+const LS_SIDEBAR_RESTORE = "vistage.sidebarRestore";
 
 async function saveDocSetting(key: string, value: string): Promise<void> {
   try {
@@ -118,9 +122,21 @@ type ThemeState = {
   theme: Theme;
   accent: Accent;
   sidebarLayout: SidebarLayout;
+  /**
+   * Pra onde "expandir" volta. Guardado separado do estado atual porque
+   * "oculto" não é uma escolha de aparência, é um estado temporário — ao
+   * reabrir, o menu tem que voltar pro modo que VOCÊ escolheu, não pro
+   * clássico. Antes o botão levava sempre pro clássico, desfazendo a escolha
+   * de quem preferia ícones ou rodapé.
+   */
+  sidebarRestore: VisibleSidebarLayout;
   setTheme: (t: Theme) => void;
   setAccent: (a: Accent) => void;
   setSidebarLayout: (l: SidebarLayout) => void;
+  /** Esconde o menu, preservando pra onde voltar. */
+  hideSidebar: () => void;
+  /** Reabre no modo que o usuário escolheu. */
+  restoreSidebar: () => void;
   toggle: () => void;
   hydrate: () => void;
   hydrateFromDocument: () => Promise<void>;
@@ -175,10 +191,24 @@ function parseTheme(value: string | null | undefined, fallback: Theme): Theme {
   return fallback; // inclui "command", o Centro de Comando removido
 }
 
+/**
+ * Resolve pra onde "expandir" volta. Documento antigo não tem `sidebarRestore`
+ * gravado: nesse caso herda o modo atual, se ele for visível — assim quem já
+ * usava o rail não é jogado pro clássico na primeira vez que ocultar e reabrir.
+ */
+function visibleOrDefault(
+  candidate: SidebarLayout,
+  current: SidebarLayout
+): VisibleSidebarLayout {
+  if (candidate !== "hidden") return candidate;
+  return current !== "hidden" ? current : "classic";
+}
+
 export const useThemeStore = create<ThemeState>((set, get) => ({
   theme: "dark",
   accent: "violet",
   sidebarLayout: "classic",
+  sidebarRestore: "classic",
   setTheme(t) {
     localStorage.setItem(LS_THEME, t);
     void saveDocSetting("theme", t);
@@ -194,7 +224,20 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   setSidebarLayout(l) {
     localStorage.setItem(LS_SIDEBAR, l);
     void saveDocSetting("sidebarLayout", l);
+    // Escolher um modo visível é o que define "a opção do usuário".
+    if (l !== "hidden") {
+      localStorage.setItem(LS_SIDEBAR_RESTORE, l);
+      void saveDocSetting("sidebarRestore", l);
+      set({ sidebarLayout: l, sidebarRestore: l });
+      return;
+    }
     set({ sidebarLayout: l });
+  },
+  hideSidebar() {
+    get().setSidebarLayout("hidden");
+  },
+  restoreSidebar() {
+    get().setSidebarLayout(get().sidebarRestore);
   },
   toggle() {
     get().setTheme(get().theme === "light" ? "dark" : "light");
@@ -211,8 +254,12 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
       localStorage.getItem(LS_SIDEBAR),
       "classic"
     );
+    const sidebarRestore = visibleOrDefault(
+      parseSidebarLayout(localStorage.getItem(LS_SIDEBAR_RESTORE), "classic"),
+      sidebarLayout
+    );
     applyToDom(theme, accent);
-    set({ theme, accent, sidebarLayout });
+    set({ theme, accent, sidebarLayout, sidebarRestore });
   },
   /**
    * Aplica o tema salvo NO DOCUMENTO (document_settings). Chamado após o banco
@@ -222,7 +269,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   async hydrateFromDocument() {
     try {
       const rows = await getDb().select<{ key: string; value: string }[]>(
-        "SELECT key, value FROM document_settings WHERE key IN ('theme','accent','sidebarLayout')"
+        "SELECT key, value FROM document_settings WHERE key IN ('theme','accent','sidebarLayout','sidebarRestore')"
       );
       const map = new Map(rows.map((r) => [r.key, r.value]));
       const dt = map.get("theme");
@@ -231,11 +278,16 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
       const theme: Theme = parseTheme(dt, get().theme);
       const accent: Accent = ACCENTS.some((a) => a.id === da) ? (da as Accent) : get().accent;
       const sidebarLayout: SidebarLayout = parseSidebarLayout(ds, get().sidebarLayout);
+      const sidebarRestore = visibleOrDefault(
+        parseSidebarLayout(map.get("sidebarRestore"), get().sidebarRestore),
+        sidebarLayout
+      );
       localStorage.setItem(LS_THEME, theme);
       localStorage.setItem(LS_ACCENT, accent);
       localStorage.setItem(LS_SIDEBAR, sidebarLayout);
+      localStorage.setItem(LS_SIDEBAR_RESTORE, sidebarRestore);
       applyToDom(theme, accent);
-      set({ theme, accent, sidebarLayout });
+      set({ theme, accent, sidebarLayout, sidebarRestore });
     } catch {
       /* sem document_settings (banco antigo) — ignora */
     }

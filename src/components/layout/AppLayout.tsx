@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, Loader2, PanelLeftOpen, Plus, Search, Settings, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Loader2, PanelLeftOpen, Plus, Search, Settings, Zap } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { SidebarRail } from "./SidebarRail";
 import { MobileTabBar } from "./MobileTabBar";
@@ -40,6 +40,8 @@ export function AppLayout() {
   const shortcuts = useShortcutsConfig();
   const sidebarLayout = useThemeStore((s) => s.sidebarLayout);
   const setSidebarLayout = useThemeStore((s) => s.setSidebarLayout);
+  const sidebarRestore = useThemeStore((s) => s.sidebarRestore);
+  const restoreSidebar = useThemeStore((s) => s.restoreSidebar);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform);
 
   // Fecha o drawer mobile sempre que a rota muda.
@@ -82,7 +84,7 @@ export function AppLayout() {
           {sidebarLayout === "rail" ? (
             <SidebarRail />
           ) : (
-            <Sidebar onCollapse={() => setSidebarLayout("rail")} />
+            <Sidebar onCollapse={() => setSidebarLayout("hidden")} />
           )}
         </div>
       )}
@@ -124,20 +126,6 @@ export function AppLayout() {
             >
               <Zap className="h-5 w-5" />
             </button>
-            {/* Sem menu lateral, este botão é a ÚNICA saída de volta — por
-                isso ele mora no cabeçalho, que existe em todos os modos, e não
-                dentro do menu que acabou de sumir. */}
-            {sidebarLayout === "hidden" && (
-              <button
-                type="button"
-                onClick={() => setSidebarLayout("classic")}
-                className="hidden h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground md:flex"
-                aria-label="Mostrar menu lateral"
-                title="Mostrar menu lateral"
-              >
-                <PanelLeftOpen className="h-4 w-4" />
-              </button>
-            )}
             {/* FileMenu */}
             <div className="hidden md:block">
               <FileMenu />
@@ -255,6 +243,31 @@ export function AppLayout() {
           </div>
         )}
         <MobileTabBar />
+
+        {/* Menu oculto: o único caminho de volta. Fica NA BORDA DE ONDE O MENU
+            VAI ABRIR — embaixo se o seu modo é o dock, à esquerda se é coluna —
+            e a seta aponta pro sentido da abertura, pra o botão dizer sozinho o
+            que vai acontecer. Reabre no SEU modo, não no clássico. */}
+        {sidebarLayout === "hidden" && (
+          <button
+            type="button"
+            onClick={restoreSidebar}
+            className={cn(
+              "absolute z-40 hidden h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-background/70 text-muted-foreground shadow-md backdrop-blur-md transition hover:scale-110 hover:text-foreground md:flex",
+              sidebarRestore === "bottom"
+                ? "bottom-3 left-1/2 -translate-x-1/2"
+                : "left-3 top-1/2 -translate-y-1/2"
+            )}
+            aria-label="Mostrar menu"
+            title="Mostrar menu"
+          >
+            {sidebarRestore === "bottom" ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </button>
+        )}
       </div>
       <Toaster />
 
