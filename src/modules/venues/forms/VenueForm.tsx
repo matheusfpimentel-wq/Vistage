@@ -77,6 +77,8 @@ const EMPTY: VenueCreateInput = {
   regular_audience: null,
   djs_residentes: null,
   is_closed: 0,
+  accepts_events: 0,
+  partnership_type: null,
 };
 
 function venueToState(v: Venue): VenueCreateInput {
@@ -108,6 +110,8 @@ function venueToState(v: Venue): VenueCreateInput {
     regular_audience: v.regular_audience,
     djs_residentes: v.djs_residentes ?? null,
     is_closed: v.is_closed ?? 0,
+    accepts_events: v.accepts_events ?? 0,
+    partnership_type: v.partnership_type ?? null,
   };
 }
 
@@ -393,6 +397,32 @@ export function VenueForm({ open, onOpenChange, venue, onSaved }: Props) {
             />
             <span className="text-sm">Venue fechado</span>
           </label>
+
+          <div className="space-y-2">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={(state.accepts_events ?? 0) === 1}
+                onChange={(e) => set("accepts_events", e.target.checked ? 1 : 0)}
+                className="h-4 w-4"
+              />
+              <span className="text-sm">Aceita eventos</span>
+            </label>
+            {/* O campo da parceria só aparece com a caixa marcada: num venue que
+                não recebe evento de terceiro ele seria uma linha vazia pra
+                sempre. O texto digitado NÃO é apagado ao desmarcar, pra
+                desmarcar sem querer não levar junto o que foi escrito. */}
+            {(state.accepts_events ?? 0) === 1 && (
+              <Field label="Tipo de parceria">
+                <AutoGrowTextarea
+                  rows={2}
+                  placeholder="Ex: aluguel da casa por R$X + bar da casa; porcentagem da bilheteria; permuta…"
+                  value={state.partnership_type ?? ""}
+                  onChange={(v) => set("partnership_type", v || null)}
+                />
+              </Field>
+            )}
+          </div>
 
           <div className="rounded-md border bg-muted/30 p-3 space-y-3">
             <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

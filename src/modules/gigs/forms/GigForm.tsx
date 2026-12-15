@@ -66,6 +66,12 @@ type Props = {
   onSaved: (gig: { id: number; becameCompleted: boolean; isNew: boolean }) => void;
   /** Chamado quando o usuário clica em "Ir para Debrief" (só GIGs concluídas). */
   onDebrief?: () => void;
+  /**
+   * Data já escolhida ao abrir em modo CRIAR — vem do calendário, onde o item
+   * nasce do dia em que se clicou. Ignorada ao editar: ali a data é a que está
+   * gravada.
+   */
+  defaultDate?: string | null;
   /** Aba aberta inicialmente (ex.: "prep" ao clicar em Preparar/Debrief na lista). */
   initialTab?: string;
 };
@@ -273,6 +279,7 @@ export function GigForm({
   prefillPromoter,
   onSaved,
   initialTab,
+  defaultDate,
 }: Props) {
   const [state, setState] = useState<FormState>(EMPTY);
   // Handle do debrief embutido — o "Salvar" finaliza o debrief por aqui.
@@ -322,8 +329,9 @@ export function GigForm({
         ...EMPTY,
         promoter_contact_id: prefillPromoter.id,
         venue_city: prefillPromoter.city,
+        ...(defaultDate ? { date: defaultDate } : {}),
       });
-    else setState(EMPTY);
+    else setState(defaultDate ? { ...EMPTY, date: defaultDate } : EMPTY);
     setSetPlanState(initSetPlanFromGig(gig ?? null));
     setErrors({});
     setDirty(false);

@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/lib/utils";
 import { INTERACTIVE_ROW_CLASS, interactiveRowProps } from "@/lib/interactiveRow";
 import { StatusBadge } from "../components/StatusBadge";
-import { averageRating, type Gig } from "../types";
+import { averageRating, GIG_STATUSES, type Gig } from "../types";
 import { gigDisplayName } from "../displayName";
 import { parsePrepState, prepProgress } from "../prep";
 import { EMPTY_VALUE, formatCurrency, formatDate, formatRating, todayISO } from "@/lib/format";
@@ -14,6 +14,11 @@ import { UrgencyMark } from "@/components/ui/urgency-mark";
 import { useTableSort } from "@/lib/useTableSort";
 import { ColResizer, useResizableColumns } from "@/lib/resizableColumns";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { useColumnMenu } from "@/lib/columnMenu";
+import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
+import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 type Props = {
@@ -22,7 +27,14 @@ type Props = {
   onPrep: (gig: Gig) => void;
   onDebrief: (gig: Gig) => void;
   onDelete: (gig: Gig) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (gigs: Gig[]) => void;
   onShowSheet: (gig: Gig) => void;
+  /**
+   * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
+   * tabela só de leitura: sem isso nenhuma coluna oferece edição inline.
+   */
+  onInlineSave?: (gig: Gig, patch: Record<string, unknown>) => Promise<void>;
   /** Cria uma nova GIG — CTA no estado vazio. */
   onCreate?: () => void;
   density?: ListDensity;
@@ -98,9 +110,11 @@ type GigCol = {
   /** se a coluna tem alça de redimensionamento (último th não tem). */
   resizable?: boolean;
   cell: (g: Gig) => ReactNode;
+  /** Edição inline por clique duplo. Ausente = coluna só de leitura. */
+  edit?: InlineEditor<Gig>;
 };
 
-export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowSheet, onCreate, density = "full" }: Props) {
+export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onDeleteMany, onShowSheet, onCreate, onInlineSave, density = "full" }: Props) {
   const compact = density === "compact";
   const rows: GigRow[] = useMemo(
     () =>
@@ -133,6 +147,12 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
       tdClassName: "px-3 py-2 whitespace-nowrap tabular-nums",
       resizable: true,
       cell: (g) => <UrgencyMark level={gigEventLevel(g)} label={formatDate(g.date)} />,
+      edit: onInlineSave && {
+        kind: "date",
+        label: "Data",
+        get: (g) => g.date ?? "",
+        save: (g, raw) => onInlineSave(g, { date: raw.trim() || null }),
+      },
     },
     name: {
       id: "name",
@@ -164,6 +184,15 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
           </div>
         </>
       ),
+      // Edita o NOME DO EVENTO, não o nome exibido: o exibido cai no venue
+      // quando o evento não tem nome, e salvar isso gravaria o venue como
+      // nome do evento.
+      edit: onInlineSave && {
+        kind: "text",
+        label: "Evento",
+        get: (g) => g.event_name ?? "",
+        save: (g, raw) => onInlineSave(g, { event_name: raw.trim() || null }),
+      },
     },
     contractor: {
       id: "contractor",
@@ -191,6 +220,13 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
           <StatusBadge status={g.status} />
         </div>
       ),
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Status",
+        options: GIG_STATUSES.map((v) => ({ value: v, label: v })),
+        get: (g) => g.status,
+        save: (g, v) => onInlineSave(g, { status: v }),
+      },
     },
     cache: {
       id: "cache",
@@ -200,6 +236,12 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
       tdClassName: "px-3 py-2 text-right tabular-nums",
       resizable: true,
       cell: (g) => formatCurrency(g.cache_amount),
+      edit: onInlineSave && {
+        kind: "number",
+        label: "Cachê",
+        get: (g) => g.cache_amount?.toString() ?? "",
+        save: (g, raw) => onInlineSave(g, { cache_amount: parseDecimalBR(raw) ?? null }),
+      },
     },
     rating: {
       id: "rating",
@@ -265,9 +307,40 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
     "gigs",
     cols.defs.map((c) => ({ id: c.id, locked: colDefs[c.id].locked }))
   );
-  // Largura total na MESMA ordem das colunas (a soma independe da ordem, mas o
-  // <colgroup> segue oc.order pra casar com header/body).
-  const tableWidth = oc.order.reduce((s, id) => s + cols.widths[id], 0);
+  // Quais colunas aparecem. "name" (Show/Venue) e "actions" ficam travadas: sem
+  // a principal a linha não se identifica, e sem ações não dá pra operar.
+  const vis = useColumnVisibility(
+    "gigs",
+    cols.defs.map((c) => ({
+      id: c.id,
+      label: colDefs[c.id].header || c.id,
+      locked: colDefs[c.id].locked,
+    }))
+  );
+  const colMenu = useColumnMenu({ vis, onResetWidths: cols.resetAll });
+
+  // UMA lista alimenta <colgroup>, cabeçalho e corpo — filtrar aqui é o que
+  // impede os três de dessincronizarem ao ocultar uma coluna.
+  const shownOrder = vis.filterVisible(oc.order);
+  const ie = useInlineEdit<Gig>((g) => g.id);
+
+  // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
+  // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (g: Gig) => g.id);
+  const rowMenu = useRowMenu({
+    onEdit: onEdit,
+    onDelete: onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["GIG", "GIGs"] },
+    card: (row) => ({
+      title: gigDisplayName(row),
+      fields: oc.order
+        .filter((id) => id !== "actions" && colDefs[id].header)
+        .map((id) => ({ label: colDefs[id].header, value: colDefs[id].cell(row) })),
+    }),
+  });
+  // Largura total segue as colunas VISÍVEIS, senão a tabela reservaria espaço
+  // pra coluna que não está mais lá e sobraria uma faixa vazia à direita.
+  const tableWidth = shownOrder.reduce((s, id) => s + cols.widths[id], 0);
 
   if (sorted.length === 0) {
     return (
@@ -403,19 +476,20 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
       {/* Desktop: tabela com colunas redimensionáveis (arraste a alça; 2 cliques reseta)
           e reordenáveis (arraste o cabeçalho; clique ordena). Show/Venue e Ações travadas. */}
       <div className="hidden overflow-x-auto rounded-md border sm:block">
+        <SelectionBar sel={sel} total={sorted.length} noun={["GIG", "GIGs"]} onDelete={onDeleteMany} />
         <table
           className={cn("table-fixed", compact ? "text-xs [&_td]:py-1 [&_th]:py-1" : "text-sm")}
           style={{ width: tableWidth }}
         >
           <colgroup>
-            {oc.order.map((id) => (
+            {shownOrder.map((id) => (
               <col key={id} style={cols.colStyle(id)} />
             ))}
           </colgroup>
           <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
             <OrderableHeader oc={oc}>
               <tr>
-                {oc.order.map((id) => {
+                {shownOrder.map((id) => {
                   const c = colDefs[id];
                   const active = !!c.sortKey && sortKey === c.sortKey;
                   return (
@@ -425,7 +499,12 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
                       locked={c.locked}
                       className={cn(c.thClassName, c.sortKey && "cursor-pointer")}
                       onClick={c.sortKey ? () => handleSort(c.sortKey!) : undefined}
-                      title={c.locked ? undefined : "Clique pra ordenar · arraste pra reposicionar"}
+                      onContextMenu={(e) => colMenu.openFor(e, id)}
+                      title={
+                        c.locked
+                          ? "Botão direito: escolher colunas"
+                          : "Clique pra ordenar · arraste pra reposicionar · botão direito pra escolher colunas"
+                      }
                     >
                       {c.sortKey ? (
                         <SortLabel label={c.header} active={active} dir={active ? sortDir : null} />
@@ -443,15 +522,17 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
             {sorted.map((g) => (
               <tr
                 key={g.id}
-                className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", INTERACTIVE_ROW_CLASS)}
-                {...interactiveRowProps(() => onEdit(g))}
-                title="Clique pra editar"
+                className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", INTERACTIVE_ROW_CLASS, sel.rowClass(g))}
+                {...interactiveRowProps(() => onEdit(g), "double")}
+                {...sel.rowProps(g)}
+                onContextMenu={(e) => rowMenu.openFor(e, g)}
+                title="Clique duplo pra editar · botão direito pra mais opções"
               >
-                {oc.order.map((id) => {
+                {shownOrder.map((id) => {
                   const c = colDefs[id];
                   return (
-                    <td key={id} className={c.tdClassName}>
-                      {c.cell(g)}
+                    <td key={id} className={c.tdClassName} {...ie.cellProps(g, id, c.edit)}>
+                      {c.edit && ie.isEditing(g, id) ? ie.field(g, c.edit) : c.cell(g)}
                     </td>
                   );
                 })}
@@ -459,6 +540,9 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
             ))}
           </tbody>
         </table>
+        {colMenu.element}
+        {rowMenu.element}
+        {ie.element}
       </div>
     </>
   );

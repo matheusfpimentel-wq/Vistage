@@ -132,6 +132,66 @@ A ordem do topo de módulo é regra, não gosto, e mora num lugar só:
 
 ---
 
+## 11. Tabelas: clique, clique duplo e botão direito
+
+As cinco tabelas de linha (GIGs, Músicas, Festas, Financeiro, Venues) usam o
+MESMO contrato de interação. Tabela nova segue este, não inventa outro.
+
+```
+clique simples   → sem seleção ativa: não faz nada (NÃO abre o formulário)
+                   com seleção ativa: troca a seleção por esta linha
+clique duplo     → edita a célula ali mesmo; célula só-leitura abre o formulário
+shift + clique   → estende a seleção da âncora até esta linha
+ctrl/⌘ + clique  → liga/desliga esta linha na seleção
+botão direito    → na LINHA: Selecionar · Editar · Exibir card · Excluir
+                   na linha SELECIONADA (várias): Limpar seleção · Excluir N
+                   no CABEÇALHO: Ver (quais colunas) · Ocultar · Redefinir larguras
+Enter/Espaço     → abre o formulário na linha focada (teclado)
+Esc              → limpa a seleção
+```
+
+- **O clique simples não abre mais o formulário.** Ele brigava com o clique
+  duplo: o formulário abria antes do segundo clique chegar, e edição inline
+  ficava impossível. Use `interactiveRowProps(fn, "double")`
+  (`src/lib/interactiveRow.ts`) — ele troca o clique pelo duplo e **mantém o
+  teclado**, que é o que deixa a linha operável sem mouse (WCAG 2.1.1).
+- **Nunca o menu nativo do WebView.** Todo `onContextMenu` passa por
+  `useContextMenu` (`src/components/ui/context-menu.tsx`), que chama
+  `preventDefault`. Sem isso aparecem "Salvar como", "Compartilhar" e
+  "Inspecionar" — opções do navegador embutido, sem relação com o Vistage.
+- **Coluna de lista vira dropdown, não campo de texto.** Enum editado como
+  texto livre aceita um status que não existe. `InlineEditor` com
+  `kind: "select"` (`src/lib/inlineEdit.tsx`) e a lista sai num pop-up, não
+  dentro da célula: seis opções empilhadas na célula esticariam a linha e
+  empurrariam a tabela a cada edição.
+- **A multi-seleção começa pelo botão direito.** `useRowSelection`
+  (`src/lib/rowSelection.tsx`) + `SelectionBar`. O "Selecionar" do menu é a
+  porta de entrada porque o clique simples é inerte enquanto não há seleção —
+  assim o modo nunca liga sozinho em quem só queria clicar na linha. Daí em
+  diante shift estende e ctrl/⌘ alterna. A âncora do shift é a última linha
+  tocada, e o intervalo segue a ordem **em que a tabela está** (ordenada e
+  filtrada), não a do banco: é o que o usuário vê.
+- **Seleção não é preferência.** Nada de `document_settings`: ela morre ao
+  trocar de tela, e linha que sumiu do filtro sai da seleção sozinha, senão a
+  barra contaria mais do que a tela mostra.
+- **Exclusão em lote confirma UMA vez** (§9), com a contagem na pergunta e o
+  aviso sobre vínculos quando houver — N diálogos seguidos seriam pior que
+  nenhum.
+- **Coluna derivada ou FK é só-leitura inline.** Contratante (FK pra contato),
+  Projeto, médias e somas não ganham editor: escrevê-los por texto livre seria
+  frágil ou mentiria sobre a origem do número. A edição deles fica no
+  formulário.
+- **Quem grava é a PÁGINA, não a tabela.** O `save` do editor chama a API do
+  módulo (`updateGig`, `moveTrackToStage`, `updateTransaction`), que é onde
+  moram os efeitos colaterais — transição de status, histórico de stage,
+  espelhamento no Financeiro. UPDATE cru pela tabela pula tudo isso.
+- **Card de leitura sai das próprias colunas.** "Exibir card" monta os campos a
+  partir de `header` + `cell` da tabela (`src/lib/rowMenu.tsx`). Coluna nova
+  aparece no card sozinha; visualizador escrito à mão por módulo vira dois
+  lugares pra esquecer de atualizar.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes

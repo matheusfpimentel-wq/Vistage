@@ -7,12 +7,31 @@ on:
       - "claude/**"
   workflow_dispatch:
 
+# Um push novo CANCELA o run anterior da mesma branch.
+#
+# Não é economia: é o que estava derrubando a CI. Cada push dispara um run, e
+# cada run pede uma vaga de macOS — que é escassa. Empurrar 5 commits em 20
+# minutos colocava 5 jobs de macOS competindo entre si, e os perdedores eram
+# CANCELADOS sem nunca receber runner (zero passos, sem runner_id), deixando o
+# run vermelho sem o código ter nada a ver. Aconteceu 6 vezes em 15/12/2026.
+#
+# No main NÃO cancela: lá cada merge é um resultado que se quer registrado, e
+# dois merges seguidos não podem apagar o primeiro do histórico.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, windows-latest]
+        # macos-15 fixo, NÃO macos-latest: em 15/dez de 2026 o macos-latest
+        # passou a apontar pra uma imagem cuja fila nunca atribui runner (nome
+        # do runner vazio, zero passos, cancelado em exatos 15 min de espera).
+        # Em 27/nov o mesmo job pegou runner em 4 segundos. Fixar a imagem
+        # também deixa explícito em qual macOS o app é compilado.
+        platform: [macos-15, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout

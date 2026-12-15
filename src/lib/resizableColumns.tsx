@@ -103,9 +103,16 @@ export function useResizableColumns(key: string, columns: ColumnDef[]) {
     [persist]
   );
 
+  /** Todas as colunas de volta à largura padrão. */
+  const resetAll = useCallback(() => {
+    setWidths({ ...defaults.current });
+    requestAnimationFrame(persist);
+  }, [persist]);
+
   return {
     defs: columns,
     widths,
+    resetAll,
     colStyle: (id: string): React.CSSProperties => ({ width: widths[id] }),
     resizer: (id: string) => ({
       onMouseDown: (e: React.MouseEvent) => startResize(id, e),

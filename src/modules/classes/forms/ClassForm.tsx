@@ -62,6 +62,12 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   session?: ClassSession | null;
   defaultStudentId?: number;
+  /**
+   * Data já escolhida ao abrir em modo CRIAR — vem do calendário, onde o item
+   * nasce do dia em que se clicou. Ignorada ao editar: ali a data é a que está
+   * gravada.
+   */
+  defaultDate?: string | null;
   onSaved: () => void;
 };
 
@@ -101,6 +107,7 @@ export function ClassForm({
   session,
   defaultStudentId,
   onSaved,
+  defaultDate,
 }: Props) {
   const [state, setState] = useState<ClassSessionCreateInput>(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -119,10 +126,11 @@ export function ClassForm({
       setState({
         ...EMPTY,
         student_id: defaultStudentId ?? 0,
+        ...(defaultDate ? { date: defaultDate } : {}),
       });
     setErrors({});
     setDirty(false);
-  }, [session, defaultStudentId, open]);
+  }, [session, defaultStudentId, defaultDate, open]);
 
   useEffect(() => {
     if (!open) return;

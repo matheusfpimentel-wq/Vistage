@@ -23,7 +23,6 @@ import { deleteGigFromCalendar } from "@/lib/gcal";
 import { useNewItemShortcut } from "@/lib/shortcuts";
 import { ListView } from "./views/ListView";
 import { BulkListView } from "./views/BulkListView";
-import { CalendarView } from "./views/CalendarView";
 import { InsightsView } from "./views/InsightsView";
 import { SpreadsheetView } from "./views/SpreadsheetView";
 import { GigListFormatToggle, type GigListFormat } from "./views/GigListFormatToggle";
@@ -44,6 +43,9 @@ type StatusFilter = GigStatus | "Todas";
 
 export function GigsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
   const [gigs, setGigs] = useState<Gig[]>([]);
   const [filters, setFilters] = useState<{ status: StatusFilter; search: string; eventCategory: string; recurringEventName: string; specialOnly: boolean }>(
     { status: "Todas", search: "", eventCategory: "all", recurringEventName: "all", specialOnly: false }
@@ -51,9 +53,10 @@ export function GigsPage() {
   const [recurringNames, setRecurringNames] = useState<string[]>([]);
   // "Seleção múltipla" e "Planilha" deixaram de ser abas: viraram formatos dentro
   // de "Lista". Migra quem tinha essas views salvas pro formato correspondente.
-  const [view, setView] = useModuleView<"list" | "calendar" | "insights">("gigs", "list");
-  const safeView: "list" | "calendar" | "insights" =
-    view === "calendar" || view === "insights" ? view : "list";
+  // "calendar" saiu daqui: o Calendário virou módulo próprio, com TUDO que tem
+  // data, e não só GIGs. Quem tinha a aba salva na preferência cai em "list".
+  const [view, setView] = useModuleView<"list" | "insights">("gigs", "list");
+  const safeView: "list" | "insights" = view === "insights" ? view : "list";
   const [listFormat, setListFormat] = useModuleView<GigListFormat>(
     "gigs.listFormat",
     (() => {
@@ -121,6 +124,7 @@ export function GigsPage() {
   useEffect(() => {
     // ?new=1 (vindo de um alerta "Nenhuma GIG à frente") → abre formulário em branco.
     if (searchParams.get("new")) {
+      setNewDate(searchParams.get("data"));
       openCreate();
       setSearchParams({}, { replace: true });
       return;
@@ -237,6 +241,28 @@ export function GigsPage() {
     }
   }
 
+  async function handleDeleteMany(gs: Gig[]) {
+    if (gs.length === 0) return;
+    const ok = await confirmDialog({
+      title: "Excluir GIGs",
+      description: `Excluir ${gs.length} GIGs selecionadas? Essa ação não pode ser desfeita.`,
+      confirmLabel: "Excluir",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      for (const g of gs) {
+        await deleteGigFromCalendar(g);
+        await deleteGig(g.id);
+      }
+      toast.success(`${gs.length} GIGs excluídas`);
+      await refresh();
+    } catch (e) {
+      toast.error(`Erro ao excluir: ${String(e)}`);
+      await refresh();
+    }
+  }
+
   return (
     <div className="space-y-4">
       <ModuleToolbar
@@ -328,7 +354,6 @@ export function GigsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="list">Lista</TabsTrigger>
-            <TabsTrigger value="calendar">Calendário</TabsTrigger>
             <TabsTrigger value="insights">Insights</TabsTrigger>
           </TabsList>
           {safeView === "list" && (
@@ -359,15 +384,19 @@ export function GigsPage() {
               onPrep={openPrepTab}
               onDebrief={openDebriefTab}
               onDelete={handleDelete}
+              onDeleteMany={handleDeleteMany}
               onShowSheet={setShowSheetGig}
               onCreate={openCreate}
+              onInlineSave={async (gig, patch) => {
+                // Passa pelo updateGig, não por um UPDATE cru: é ele que roda os
+                // efeitos de transição de status (debrief pendente, tarefa de
+                // preparação, Todoist/Google Agenda).
+                await updateGig({ id: gig.id, ...patch });
+                await refresh();
+              }}
               density={density}
             />
           )}
-        </TabsContent>
-
-        <TabsContent value="calendar">
-          <CalendarView gigs={gigs} onEdit={openEdit} />
         </TabsContent>
 
         <TabsContent value="insights">
@@ -382,6 +411,7 @@ export function GigsPage() {
         onSaved={handleSaved}
         onDebrief={editing ? () => openDebrief(editing) : undefined}
         initialTab={formInitialTab}
+        defaultDate={newDate}
       />
 
       {debriefGig && (

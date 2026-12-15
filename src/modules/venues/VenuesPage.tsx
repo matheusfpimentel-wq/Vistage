@@ -1,27 +1,45 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EMPTY_VALUE } from "@/lib/format";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Building2, LayoutGrid, List, Loader2, Map, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Building2, LayoutGrid, List, Loader2, Map, Plus } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 const VenueMap = lazy(() =>
   import("./VenueMap").then((m) => ({ default: m.VenueMap }))
 );
-import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import { VenueForm } from "./forms/VenueForm";
 import { VenueDetail } from "./forms/VenueDetail";
-import { deleteVenue, getVenue, listVenues, updateVenue, type VenueFilters } from "./api";
-import type { Venue, VenueType } from "./types";
-import { VenuePriorityBadge, prioritySortWeight } from "./components/VenueStar";
-import { SortableHeader, useTableSort } from "@/lib/useTableSort";
+import {
+  countActiveVenueFilters,
+  deleteVenue,
+  getVenue,
+  listVenues,
+  reorderVenues,
+  updateVenue,
+  type VenueFilters,
+} from "./api";
+import {
+  VENUE_GROUP_BY_LABEL,
+  VENUE_GROUP_BYS,
+  VENUE_PRIORITIES,
+  VENUE_TYPES,
+  type Venue,
+  type VenueGroupBy,
+} from "./types";
+import { VenueCardsView, venueDisplayOrder } from "./views/VenueCardsView";
+import { VenueList } from "./views/VenueList";
 import { useNewItemShortcut } from "@/lib/shortcuts";
-import { useImageUrl } from "@/lib/uploads";
 import { useModuleView } from "@/lib/moduleView";
-import { PendingTasksBadge } from "@/modules/tasks/components/PendingTasksBadge";
+import { persistDocSetting } from "@/lib/docSettings";
 import { PendingTasksProvider } from "@/modules/tasks/components/PendingTasksContext";
 import { cn } from "@/lib/utils";
 import { ModuleToolbar } from "@/components/shared/ModuleToolbar";
@@ -29,16 +47,84 @@ import { ViewToggle } from "@/components/shared/ViewToggle";
 
 type ViewMode = "cards" | "list" | "map";
 
-const CARD_GROUPS: Array<VenueType | "__other__"> = [
-  "Club", "Bar", "Espaço para eventos", "Festival", "Teatro", "Outro", "__other__",
-];
+// Prefixo `vistage.cols.` = chave PORTÁTIL: o agrupamento escolhido viaja no
+// .vistage e volta ao abrir o documento noutra máquina.
+const GROUP_BY_KEY = "vistage.cols.groupBy.venues";
+
+function readGroupBy(): VenueGroupBy | null {
+  try {
+    const v = localStorage.getItem(GROUP_BY_KEY);
+    return v && (VENUE_GROUP_BYS as readonly string[]).includes(v)
+      ? (v as VenueGroupBy)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Filtro de várias escolhas em fichas. Nenhuma marcada = filtro DESLIGADO (todos
+ * passam), não "nenhum serve" — desmarcar a última ficha tem que voltar ao
+ * normal, não esvaziar a tela.
+ */
+function FilterChips({
+  label,
+  options,
+  selected,
+  onToggle,
+}: {
+  label: string;
+  options: readonly string[];
+  selected: string[];
+  onToggle: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="text-xs font-medium text-muted-foreground">{label}</label>
+      <div className="flex flex-wrap gap-1">
+        {options.map((o) => {
+          const on = selected.includes(o);
+          return (
+            <button
+              key={o}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onToggle(o)}
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-xs transition-colors",
+                on
+                  ? "border-primary bg-primary/15 text-foreground"
+                  : "text-muted-foreground hover:bg-accent"
+              )}
+            >
+              {o}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function VenuesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ city: "", search: "" });
+  const [filters, setFilters] = useState<VenueFilters>({
+    city: "",
+    search: "",
+    state: "",
+    venueTypes: [],
+    priorities: [],
+    minCapacity: null,
+    maxCapacity: null,
+  });
   const [view, setView] = useModuleView<ViewMode>("venues", "cards");
+  // A escolha do agrupamento viaja no .vistage: o prefixo `vistage.cols.` é
+  // portátil, então abrir o documento noutra máquina mantém a visão.
+  const [groupBy, setGroupBy] = useState<VenueGroupBy>(
+    () => readGroupBy() ?? "venue_type"
+  );
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Venue | null>(null);
@@ -49,20 +135,27 @@ export function VenuesPage() {
   // Frozen card order — only rebuilt when a full fetch happens
   const cardOrderRef = useRef<Venue[]>([]);
 
-  const queryFilters: VenueFilters = useMemo(
-    () => ({ city: filters.city, search: filters.search }),
-    [filters]
-  );
+  // O estado JÁ é o shape que a consulta usa — manter duas formas do mesmo
+  // filtro foi o que fez a cidade sumir da busca em versões anteriores.
+  const queryFilters: VenueFilters = filters;
+
+  /** Liga/desliga um valor num filtro de lista (tipos, prioridades). */
+  function toggleInList(key: "venueTypes" | "priorities", value: string) {
+    setFilters((f) => {
+      const cur = f[key] ?? [];
+      return {
+        ...f,
+        [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value],
+      };
+    });
+  }
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listVenues(queryFilters);
       setVenues(data);
-      cardOrderRef.current = [...data].sort((a, b) => {
-        const w = prioritySortWeight(a.priority) - prioritySortWeight(b.priority);
-        return w !== 0 ? w : a.name.localeCompare(b.name);
-      });
+      cardOrderRef.current = [...data].sort(venueDisplayOrder);
     } finally {
       setLoading(false);
     }
@@ -85,8 +178,6 @@ export function VenuesPage() {
     setSearchParams({}, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { sorted: sortedVenues, sortKey, sortDir, handleSort } = useTableSort(venues);
-
   async function cyclePriority(v: Venue) {
     const priorities: Array<Venue["priority"]> = [null, "Alta", "Média", "Baixa"];
     const idx = priorities.indexOf(v.priority);
@@ -104,25 +195,28 @@ export function VenuesPage() {
 
   const cardVenues = cardOrderRef.current.length > 0 ? cardOrderRef.current : [...venues];
 
-  const groupedCards = useMemo(() => {
-    const groups: Array<{ key: string; label: string; items: Venue[] }> = [];
-    for (const group of CARD_GROUPS) {
-      const items =
-        group === "__other__"
-          ? cardVenues.filter((v) => !v.venue_type)
-          : cardVenues.filter((v) => v.venue_type === group);
-      if (items.length === 0) continue;
-      const label =
-        group === "__other__" ? "Sem tipo" :
-        group === "Club" ? "Clubs" :
-        group === "Bar" ? "Bares" :
-        group === "Espaço para eventos" ? "Espaços para eventos" :
-        group === "Festival" ? "Festivais" :
-        group === "Teatro" ? "Teatros" : group;
-      groups.push({ key: group, label, items });
+  function changeGroupBy(next: VenueGroupBy) {
+    setGroupBy(next);
+    void persistDocSetting(GROUP_BY_KEY, next);
+  }
+
+  /** Move o venue pra outra categoria do agrupamento atual. */
+  async function reassignGroup(v: Venue, groupKey: string) {
+    const patch: Partial<Venue> =
+      groupBy === "venue_type"
+        ? { venue_type: groupKey === "__none__" ? null : (groupKey as Venue["venue_type"]) }
+        : groupBy === "priority"
+          ? { priority: groupKey === "__none__" ? null : (groupKey as Venue["priority"]) }
+          : groupBy === "accepts_events"
+            ? { accepts_events: groupKey === "yes" ? 1 : 0 }
+            : {};
+    if (Object.keys(patch).length === 0) return;
+    try {
+      await updateVenue({ id: v.id, ...patch });
+    } catch (e) {
+      toast.error(`Erro: ${String(e)}`);
     }
-    return groups;
-  }, [cardVenues]);
+  }
 
   function openCreate() {
     setEditing(null);
@@ -158,27 +252,177 @@ export function VenuesPage() {
     }
   }
 
+  async function handleDeleteMany(vs: Venue[]) {
+    if (vs.length === 0) return;
+    const ok = await confirmDialog({
+      title: "Excluir venues",
+      description: `Excluir ${vs.length} venues selecionados? GIGs vinculadas vão perder a referência mas preservam o nome como texto.`,
+      confirmLabel: "Excluir",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await Promise.all(vs.map((v) => deleteVenue(v.id)));
+      toast.success(`${vs.length} venues excluídos`);
+      await refresh();
+    } catch (e) {
+      toast.error(`Erro: ${String(e)}`);
+      await refresh();
+    }
+  }
+
   return (
     <div className="space-y-4">
       <ModuleToolbar
         primaryAction={{ label: "Novo venue", icon: Plus, onClick: openCreate }}
         search={{
-          value: filters.search,
+          value: filters.search ?? "",
           onChange: (v) => setFilters((f) => ({ ...f, search: v })),
           placeholder: "Buscar venue, dono, notas…",
         }}
-        filtersActiveCount={filters.city.trim() ? 1 : 0}
+        filtersActiveCount={countActiveVenueFilters(filters)}
         filters={
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">Cidade</label>
-            <Input
-              placeholder="Cidade"
-              value={filters.city}
-              onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))}
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Cidade</label>
+                <Input
+                  placeholder="Cidade"
+                  value={filters.city ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Estado</label>
+                <Input
+                  placeholder="UF"
+                  value={filters.state ?? ""}
+                  onChange={(e) => setFilters((f) => ({ ...f, state: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <FilterChips
+              label="Tipo"
+              options={VENUE_TYPES as readonly string[]}
+              selected={filters.venueTypes ?? []}
+              onToggle={(v) => toggleInList("venueTypes", v)}
             />
-          </div>
+            <FilterChips
+              label="Prioridade"
+              options={VENUE_PRIORITIES as readonly string[]}
+              selected={filters.priorities ?? []}
+              onToggle={(v) => toggleInList("priorities", v)}
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Capacidade mín.
+                </label>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="—"
+                  value={filters.minCapacity ?? ""}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      minCapacity: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Capacidade máx.
+                </label>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="—"
+                  value={filters.maxCapacity ?? ""}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      maxCapacity: e.target.value === "" ? null : Number(e.target.value),
+                    }))
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Aceita eventos
+                </label>
+                <Select
+                  value={
+                    filters.acceptsEvents === undefined
+                      ? "all"
+                      : filters.acceptsEvents
+                        ? "yes"
+                        : "no"
+                  }
+                  onValueChange={(v) =>
+                    setFilters((f) => ({
+                      ...f,
+                      acceptsEvents: v === "all" ? undefined : v === "yes",
+                    }))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tanto faz</SelectItem>
+                    <SelectItem value="yes">Só os que aceitam</SelectItem>
+                    <SelectItem value="no">Só os que não aceitam</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Situação</label>
+                <Select
+                  value={filters.closed ?? "all"}
+                  onValueChange={(v) =>
+                    setFilters((f) => ({
+                      ...f,
+                      closed: v === "all" ? undefined : (v as "open" | "closed"),
+                    }))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Abertos e fechados</SelectItem>
+                    <SelectItem value="open">Só abertos</SelectItem>
+                    <SelectItem value="closed">Só fechados</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </>
         }
         leftControls={
+          <>
+          {view === "cards" && (
+            <Select value={groupBy} onValueChange={(v) => changeGroupBy(v as VenueGroupBy)}>
+              <SelectTrigger className="h-9 w-auto gap-1 px-2 text-xs">
+                <span className="text-muted-foreground">Agrupar:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VENUE_GROUP_BYS.map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {VENUE_GROUP_BY_LABEL[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <ViewToggle
             options={[
               { value: "cards", label: "Cards", icon: LayoutGrid },
@@ -188,6 +432,7 @@ export function VenuesPage() {
             value={view}
             onChange={setView}
           />
+          </>
         }
         resultCount={venues.length}
         resultLabel="venues"
@@ -216,115 +461,49 @@ export function VenuesPage() {
         />
       ) : view === "cards" ? (
         <PendingTasksProvider entityType="venue">
-        <div className="space-y-6">
-          {groupedCards.map((group) => (
-            <div key={group.key}>
-              <div className="mb-2 flex items-center gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {group.label}
-                </h3>
-                <Badge variant="outline" className="text-xs">{group.items.length}</Badge>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {group.items.map((v) => (
-                  <VenueCard
-                    key={v.id}
-                    venue={v}
-                    onOpen={() => openDetail(v)}
-                    onEdit={() => openEdit(v)}
-                    onDelete={() => void handleDelete(v)}
-                    onCyclePriority={() => void cyclePriority(v)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+          <VenueCardsView
+            venues={cardVenues}
+            groupBy={groupBy}
+            onOpen={openDetail}
+            onEdit={openEdit}
+            onDelete={(v) => void handleDelete(v)}
+            onCyclePriority={(v) => void cyclePriority(v)}
+            onReassign={reassignGroup}
+            onReorder={async (ids) => {
+              try {
+                await reorderVenues(ids);
+              } catch (e) {
+                toast.error(`Erro ao salvar a ordem: ${String(e)}`);
+              }
+              await refresh();
+            }}
+          />
         </PendingTasksProvider>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <SortableHeader<Venue> col="priority" label="Prioridade" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="name" label="Nome" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="venue_type" label="Tipo" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="city" label="Cidade" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="capacity" label="Capacidade" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-right" />
-                <SortableHeader<Venue> col="owner_name" label="Dono" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <th className="px-3 py-2 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedVenues.map((v) => (
-                <tr
-                  key={v.id}
-                  className="cursor-pointer border-t transition-colors hover:bg-muted/40"
-                  onClick={() => openDetail(v)}
-                >
-                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => void cyclePriority(v)}
-                      title="Clique para mudar prioridade"
-                    >
-                      {v.priority ? (
-                        <VenuePriorityBadge priority={v.priority} />
-                      ) : (
-                        <span className="text-xs text-muted-foreground/40 hover:text-muted-foreground transition">+ prioridade</span>
-                      )}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2 font-medium">
-                    {v.name}
-                    {v.founded_year && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        desde {v.founded_year}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">{v.venue_type ?? EMPTY_VALUE}</td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {[v.city, v.state].filter(Boolean).join(" / ") || EMPTY_VALUE}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {v.capacity ? (
-                      <Badge variant="outline">{v.capacity}</Badge>
-                    ) : (
-                      EMPTY_VALUE
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {v.owner_name ?? EMPTY_VALUE}
-                  </td>
-                  <td
-                    className="px-3 py-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => openEdit(v)}
-                        aria-label="Editar"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleDelete(v)}
-                        aria-label="Excluir"
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PendingTasksProvider entityType="venue">
+          <VenueList
+            venues={cardVenues}
+            onOpenDetail={openDetail}
+            onEdit={openEdit}
+            onDelete={(v) => void handleDelete(v)}
+            onDeleteMany={(vs) => void handleDeleteMany(vs)}
+            onCyclePriority={(v) => void cyclePriority(v)}
+            onInlineSave={async (venue, patch) => {
+              // updateVenue é quem propaga nome/cidade/endereço pras GIGs
+              // vinculadas; UPDATE cru deixaria a GIG com o nome velho.
+              await updateVenue({ id: venue.id, ...patch });
+              await refresh();
+            }}
+            onReorder={async (ids) => {
+              try {
+                await reorderVenues(ids);
+              } catch (e) {
+                toast.error(`Erro ao salvar a ordem: ${String(e)}`);
+              }
+              await refresh();
+            }}
+          />
+        </PendingTasksProvider>
       )}
 
       <VenueForm
@@ -343,116 +522,6 @@ export function VenuesPage() {
           openEdit(v);
         }}
       />
-    </div>
-  );
-}
-
-function VenueCard({
-  venue: v,
-  onOpen,
-  onEdit,
-  onDelete,
-  onCyclePriority,
-}: {
-  venue: Venue;
-  onOpen: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  onCyclePriority: () => void;
-}) {
-  const photoUrl = useImageUrl(v.photo_path);
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onOpen();
-      }}
-      className={cn(
-        "group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left transition hover:border-primary hover:shadow-md",
-        v.is_closed === 1 && "opacity-50"
-      )}
-    >
-      {v.priority && (
-        <div className="absolute left-2 top-2 z-10">
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onCyclePriority(); }}
-            title="Clique para mudar prioridade"
-          >
-            <VenuePriorityBadge priority={v.priority} />
-          </button>
-        </div>
-      )}
-      <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition group-hover:opacity-100">
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-7 w-7 shadow-sm"
-          aria-label="Editar"
-          onClick={(e) => {
-            e.stopPropagation();
-            onEdit();
-          }}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-7 w-7 shadow-sm"
-          aria-label="Excluir"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-        >
-          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-        </Button>
-      </div>
-      <div className="h-32 w-full bg-muted">
-        {photoUrl ? (
-          <img
-            src={photoUrl}
-            alt={v.name}
-            className="h-full w-full object-cover transition group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
-            <Building2 className="h-8 w-8" />
-          </div>
-        )}
-      </div>
-      <div className="space-y-1.5 p-3">
-        <div className="flex items-center gap-2 leading-tight">
-          <span className="font-medium">{v.name}</span>
-          {v.is_closed === 1 && <Badge variant="destructive" className="text-xs">Fechado</Badge>}
-          <PendingTasksBadge entityType="venue" entityId={v.id} className="ml-auto" />
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {[v.city, v.state].filter(Boolean).join(" / ") || EMPTY_VALUE}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {v.capacity && (
-            <Badge variant="outline" className="gap-1">
-              <Users className="h-3 w-3" />
-              {v.capacity}
-            </Badge>
-          )}
-          {v.founded_year && <span className="tabular-nums">desde {v.founded_year}</span>}
-          {!v.priority && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onCyclePriority(); }}
-              className="text-xs text-muted-foreground/40 hover:text-muted-foreground transition"
-              title="Definir prioridade"
-            >
-              + prioridade
-            </button>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

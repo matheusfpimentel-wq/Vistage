@@ -5,16 +5,31 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EMPTY_VALUE, formatCurrency, formatDate, formatMoney } from "@/lib/format";
-import type { FinanceTransactionWithCategory } from "../types";
+import { TRANSACTION_STATUSES, type FinanceTransactionWithCategory } from "../types";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useTableSort } from "@/lib/useTableSort";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { useColumnMenu } from "@/lib/columnMenu";
+import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
+import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 
 type Props = {
   transactions: FinanceTransactionWithCategory[];
   onEdit: (t: FinanceTransactionWithCategory) => void;
   onDelete: (t: FinanceTransactionWithCategory) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (ts: FinanceTransactionWithCategory[]) => void;
+  /**
+   * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
+   * tabela só de leitura.
+   */
+  onInlineSave?: (
+    t: FinanceTransactionWithCategory,
+    patch: Record<string, unknown>
+  ) => Promise<void>;
 };
 
 const COL_COUNT = 7;
@@ -33,9 +48,11 @@ type TxCol = {
   thClassName: string;
   tdClassName?: string;
   cell: (t: FinanceTransactionWithCategory, onEdit: Props["onEdit"], onDelete: Props["onDelete"]) => ReactNode;
+  /** Edição inline por clique duplo. Ausente = coluna só de leitura. */
+  edit?: InlineEditor<FinanceTransactionWithCategory>;
 };
 
-export function TransactionList({ transactions, onEdit, onDelete }: Props) {
+export function TransactionList({ transactions, onEdit, onDelete, onDeleteMany, onInlineSave }: Props) {
   const { sorted, sortKey, sortDir, handleSort } = useTableSort(transactions);
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -63,6 +80,12 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
       thClassName: "px-3 py-2 text-left hover:text-foreground",
       tdClassName: "px-3 py-2 whitespace-nowrap tabular-nums",
       cell: (t) => formatDate(t.date, "dd/MM/yyyy"),
+      edit: onInlineSave && {
+        kind: "date",
+        label: "Data",
+        get: (t) => t.date,
+        save: (t, raw) => onInlineSave(t, { date: raw.trim() || t.date }),
+      },
     },
     description: {
       id: "description",
@@ -113,6 +136,12 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           </>
         );
       },
+      edit: onInlineSave && {
+        kind: "text",
+        label: "Descrição",
+        get: (t) => t.description ?? "",
+        save: (t, raw) => onInlineSave(t, { description: raw.trim() || null }),
+      },
     },
     status: {
       id: "status",
@@ -126,6 +155,13 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           {t.status}
         </Badge>
       ),
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Status",
+        options: TRANSACTION_STATUSES.map((v) => ({ value: v, label: v })),
+        get: (t) => t.status,
+        save: (t, v) => onInlineSave(t, { status: v }),
+      },
     },
     amount: {
       id: "amount",
@@ -147,6 +183,21 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
             )}
           </span>
         );
+      },
+      edit: onInlineSave && {
+        kind: "number",
+        label: "Valor",
+        // Guarda o valor SEM sinal: quem dá o sinal é o tipo (receita/despesa).
+        // Em outra moeda o valor em reais é derivado do original pela cotação —
+        // editar só o convertido deixaria os dois divergentes.
+        get: (t) => t.amount.toString(),
+        save: (t, raw) => {
+          if (t.currency && t.currency !== "BRL") {
+            throw new Error("lançamento em outra moeda; edite pelo formulário");
+          }
+          const n = parseDecimalBR(raw);
+          return onInlineSave(t, { amount: n == null ? t.amount : Math.abs(n) });
+        },
       },
     },
     category: {
@@ -185,6 +236,38 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
       locked: colDefs[id].locked,
     }))
   );
+  // Quais colunas aparecem. Mesma lista alimenta <colgroup>, cabeçalho e
+  // corpo: filtrar num lugar só é o que impede os três de dessincronizarem.
+  const vis = useColumnVisibility(
+    "finance",
+    ["kind", "date", "description", "status", "amount", "category", "actions"].map((id) => ({
+      id,
+      label: colDefs[id].header || id,
+      locked: colDefs[id].locked,
+    }))
+  );
+  const colMenu = useColumnMenu({ vis });
+  const shownOrder = vis.filterVisible(oc.order);
+  const ie = useInlineEdit<FinanceTransactionWithCategory>((t) => t.id);
+
+  // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
+  // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (t: FinanceTransactionWithCategory) => t.id);
+  const rowMenu = useRowMenu({
+    onEdit,
+    onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["transação", "transações"] },
+    card: (row: FinanceTransactionWithCategory) => ({
+      title: row.description ?? EMPTY_VALUE,
+      fields: oc.order
+        .filter((id) => id !== "actions" && colDefs[id].header)
+        .map((id) => ({
+          label: colDefs[id].header,
+          value: colDefs[id].cell(row, onEdit, onDelete),
+        })),
+    }),
+  });
+
 
   // Virtualização: o extrato pode ter milhares de linhas (anos de lançamentos).
   // Renderizamos só a janela visível + overscan; measureElement corrige a altura
@@ -209,12 +292,14 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
       : 0;
 
   return (
-    <div ref={parentRef} className="max-h-[70vh] overflow-auto rounded-md border">
+    <div className="rounded-md border">
+      <SelectionBar sel={sel} total={sorted.length} noun={["transação", "transações"]} onDelete={onDeleteMany} />
+      <div ref={parentRef} className="max-h-[70vh] overflow-auto">
       {/* table-fixed + colgroup fixam as larguras: como só uma janela de linhas
           existe no DOM, sem isso as colunas “pulariam” conforme se rola. */}
       <table className="w-full table-fixed text-sm">
         <colgroup>
-          {oc.order.map((id) => {
+          {shownOrder.map((id) => {
             const w = colDefs[id].width;
             const style: CSSProperties | undefined = w != null ? { width: w } : undefined;
             return <col key={id} style={style} />;
@@ -223,7 +308,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
         <thead className="sticky top-0 z-10 bg-muted text-xs uppercase tracking-wide text-muted-foreground">
           <OrderableHeader oc={oc}>
             <tr>
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 const active = !!c.sortKey && sortKey === c.sortKey;
                 return (
@@ -233,7 +318,12 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
                     locked={c.locked}
                     className={cn(c.thClassName, c.sortKey && "cursor-pointer")}
                     onClick={c.sortKey ? () => handleSort(c.sortKey!) : undefined}
-                    title={c.locked ? undefined : "Clique pra ordenar · arraste pra reposicionar"}
+                    onContextMenu={(e) => colMenu.openFor(e, id)}
+                    title={
+                      c.locked
+                        ? "Botão direito: escolher colunas"
+                        : "Clique pra ordenar · arraste pra reposicionar · botão direito pra escolher colunas"
+                    }
                   >
                     {c.sortKey ? (
                       <SortLabel label={c.header} active={active} dir={active ? sortDir : null} />
@@ -259,15 +349,19 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
                 key={t.id}
                 data-index={vi.index}
                 ref={rowVirtualizer.measureElement}
-                className="cursor-pointer border-t transition-colors hover:bg-muted/40"
-                onClick={() => onEdit(t)}
-                title="Clique pra editar"
+                className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", sel.rowClass(t))}
+                onDoubleClick={() => onEdit(t)}
+                {...sel.rowProps(t)}
+                onContextMenu={(e) => rowMenu.openFor(e, t)}
+                title="Clique duplo pra editar · botão direito pra mais opções"
               >
-                {oc.order.map((id) => {
+                {shownOrder.map((id) => {
                   const c = colDefs[id];
                   return (
-                    <td key={id} className={c.tdClassName}>
-                      {c.cell(t, onEdit, onDelete)}
+                    <td key={id} className={c.tdClassName} {...ie.cellProps(t, id, c.edit)}>
+                      {c.edit && ie.isEditing(t, id)
+                        ? ie.field(t, c.edit)
+                        : c.cell(t, onEdit, onDelete)}
                     </td>
                   );
                 })}
@@ -281,6 +375,10 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           )}
         </tbody>
       </table>
+      </div>
+      {colMenu.element}
+      {rowMenu.element}
+      {ie.element}
     </div>
   );
 }

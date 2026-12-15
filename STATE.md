@@ -1,7 +1,7 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch P (Limpeza, code splitting, documentação — README reescrito, vite.config.ts manualChunks, build limpo, tsc limpo).
+Última atualização: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
 
 ---
 
@@ -51,9 +51,9 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 
 | Módulo | Rota | Estado |
 |---|---|---|
-| Dashboard | `/` | **(Batch H)** 4 KPIs estratégicos (receita do mês c/ tendência, GIGs do mês, pipeline criativo, alertas críticos clicáveis) + 4 cards de domínio (GIGs / Conteúdos ativos; Produção Musical e Festas como "Em breve") + linha do tempo integrada dos próximos 7 dias (GIGs+tarefas+posts no mesmo eixo) + rodapé Lei de Goodhart |
-| GIGs | `/gigs` | CRUD + 4 visualizações (lista/calendário/kanban/insights), debrief automático com avaliação por estrelas, autosave, checklist de preparação fixo agrupado em Musical/Marketing/Logística |
-| Venues | `/venues` | CRUD, foto, view cards/lista, detalhe com KPIs |
+| Dashboard | `/` | **(Batch H)** 4 KPIs estratégicos (receita do mês c/ tendência, GIGs do mês, pipeline criativo, alertas críticos clicáveis) + 4 cards de domínio (GIGs / Conteúdos ativos; Produção Musical e Festas como "Em breve") + linha do tempo integrada dos próximos 7 dias (GIGs+tarefas+posts no mesmo eixo) + rodapé Lei de Goodhart. **(Batch Q)** "Fechar o dia" conclui a tarefa ali mesmo em "o que ficou aberto"; a Linha do tempo da carreira inclui tarefas concluídas (data real, com fallback no vencimento); "Carreira em Números" ganhou catálogo de indicadores ligáveis/desligáveis (mesma preferência portátil do "Ver" das tabelas) e estética de pôster — capa com o número grande, números em versalete e filete, sem moldura de card |
+| GIGs | `/gigs` | CRUD + visualizações (lista normal/lote/planilha e insights; o calendário virou módulo próprio no Batch Q), debrief automático com avaliação por estrelas, autosave, checklist de preparação fixo agrupado em Musical/Marketing/Logística |
+| Venues | `/venues` | **(Batch Q)** CRUD, foto, detalhe com KPIs. **Aceita eventos** + tipo de parceria. Cards com **Agrupar por** (tipo/prioridade/cidade/aceita eventos), arrastar o card entre categorias (reclassifica de verdade) e ordem manual; lista virou tabela de verdade, com alça pra ordenar arrastando. Filtros por tipo, prioridade, UF, capacidade, aceita eventos e fechados |
 | CRM | `/crm` | **Pessoas** (não estabelecimentos), foto, prioridade Alta/Média/Baixa, histórico de interações |
 | Clube de fãs | `/fas` | 3 níveis (Superfã/Fã/Possível fã), foto, view cards/lista, multi-select em fans_present do Debrief |
 | Produção Musical | `/musica` | **(Batch I+J)** CRUD de projetos + tracks. Pipeline Stage-Gate (8 stages: Ideação→…→Pós-lançamento) com 4 gates decisórios; reprovar num gate → **Stand-by** (reativável, não "Cancelada"). Gate 1 mostra paleta/briefing da Identidade. Sub-bloco Criatividade (Flow Sessions + heatmap período×dia). Colaboradores N:N com CRM. `constraints` obrigatório (dica de Stokes). Views Kanban, Lista, **Roadmap** (12 meses) e **Portfolio** (analytics). **Sub-bloco Marketing** (release_strategy, presave_link, marketing_dates, lista mídia alvo N:N). **Sub-bloco Financeiro** (custos por projeto, ROI calculado). **Sub-bloco Performance** (snapshots mensais manuais, barras CSS). Auto-criação de 4 conteúdos ao entrar em Pré-lançamento + tarefa de métricas ao entrar em Lançamento (ambos com confirmação). **Converter Ideia em Track** no módulo Ideias |
@@ -63,7 +63,8 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 | Festas | `/festas` | **(Batch K)** Produção de eventos próprios. CRUD de festas com status (Planejando/Confirmada/Realizada/Cancelada). Tabs: Info (título, data, venue, capacidade, preços), Lineup (DJs escalados N:N com CRM + patrocinadores), Custos (inline), Notas. Auto-gera 4 tarefas ao confirmar festa. KPIs: próximas, realizadas, receita estimada. Views cards e lista. Integrado em busca Ctrl+K e backup/CSV |
 | Ideias | `/ideias` | Quick Capture (Ctrl+I) com modo Brain Dump, 3 visualizações (mural/kanban/lista), conversão pra Tarefa (60d) ou Conteúdo |
 | Identidade Artística | `/identidade` | Nome, biografia, **paleta livre de cores**, redes sociais (14 opções), logo/isótipo/presskit, abas Flyers (auto das GIGs) e Templates |
-| Tarefas | `/tarefas` | Lista + Kanban, subtarefas, prioridade, filtros chip (Hoje/Semana/Atrasadas). **(Batch N)** Recorrência Semanal/Mensal — ao concluir, duplica tarefa com due_date deslocada |
+| Tarefas | `/tarefas` | Lista + Kanban, subtarefas, prioridade, filtros chip (Hoje/Semana/Atrasadas). **(Batch N)** Recorrência Semanal/Mensal — ao concluir, duplica tarefa com due_date deslocada. **(Batch Q)** `?new=1&data=` e `?open=<id>` |
+| Calendário | `/calendario` | **(Batch Q)** Módulo próprio, fixo logo abaixo do Dashboard. Mês inteiro com GIGs, festas, aulas, reuniões, tarefas, conteúdo (publicação + 3 etapas), fechamento de OKR e lançamentos do Financeiro; chips ligam/desligam cada fonte (salvo no documento). Clique no dia abre o painel do dia; botão direito cria qualquer tipo JÁ com aquela data |
 | Revisão Semanal | `/revisao` | **(Batch N→O)** KPIs da semana, checklist interativo persistido (6 itens com links), lista de foco, alertas, mini-OKRs, highlights, 5 perguntas de reflexão |
 | Energia & Foco | `/foco` | **(Batch O)** WorkSessionWidget no header (iniciar/encerrar sessão, cronômetro). Heatmap energia×dia/hora. Distribuição por tipo de atividade. Highlights cumulativos (momentos marcantes) |
 | OKRs | `/objetivos` | **(Batch O)** Objetivos trimestrais com key results. Auto-pull de métricas: GIGs concluídas, tracks lançadas, festas realizadas, conteúdos publicados, receita. Barra de progresso por KR e OKR |
@@ -165,6 +166,8 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 | v187 | `work_sessions.is_retroactive` — sessão de foco lançada à mão depois do fato |
 | v188 | `equipment.resale_value` + `equipment.resale_updated_at` — valor de revenda estimado e quando foi estimado |
 | v189 | `equipment_wishlist` — Desejos: o que se quer comprar, com `equipment_id` do item gerado |
+| v190 | `venues.accepts_events` + `venues.partnership_type` + `venues.sort_order` — aceita eventos de terceiros, descrição da parceria e posição manual nos cards/lista |
+| v191 | `tasks.completed_at` — data LOCAL em que a tarefa foi concluída (`date('now','localtime')`); nullable, quem não tem cai no `due_date` |
 
 Migrations são idempotentes; nada de DESTRUTIVO. Cada migration roda
 1x via tabela `_migrations`.
@@ -296,7 +299,7 @@ src/
 │   ├── gigs/{types,api,prep,displayName}.ts
 │   ├── gigs/forms/{GigForm,DebriefForm}.tsx
 │   ├── gigs/components/{PrepChecklist,FansPresentPicker,...}.tsx
-│   ├── gigs/views/{ListView,CalendarView,KanbanView,InsightsView}.tsx
+│   ├── gigs/views/{ListView,BulkListView,SpreadsheetView,InsightsView}.tsx
 │   ├── venues/forms/{VenueForm,QuickVenueForm,VenueDetail}.tsx
 │   ├── crm/forms/{ContactForm,QuickContactForm,ContactDetail}.tsx
 │   ├── crm/types.ts           # ratingToPriority/priorityToRating

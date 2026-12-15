@@ -5,15 +5,27 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { INTERACTIVE_ROW_CLASS, interactiveRowProps } from "@/lib/interactiveRow";
 import { EMPTY_VALUE, formatDate, formatCurrency } from "@/lib/format";
-import { type PartyDeserialized, partyStatusColor, estimatedRevenue } from "../types";
+import { PARTY_STATUSES, type PartyDeserialized, partyStatusColor, estimatedRevenue } from "../types";
 import { useTableSort } from "@/lib/useTableSort";
 import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/lib/orderableColumns";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { useColumnMenu } from "@/lib/columnMenu";
+import { useRowMenu } from "@/lib/rowMenu";
+import { SelectionBar, useRowSelection } from "@/lib/rowSelection";
+import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 type Props = {
   parties: PartyDeserialized[];
   onEdit: (p: PartyDeserialized) => void;
   onDelete: (p: PartyDeserialized) => void;
+  /** Exclusão em lote da multi-seleção. Omita pra não oferecer. */
+  onDeleteMany?: (ps: PartyDeserialized[]) => void;
+  /**
+   * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
+   * tabela só de leitura.
+   */
+  onInlineSave?: (p: PartyDeserialized, patch: Record<string, unknown>) => Promise<void>;
   density?: ListDensity;
 };
 
@@ -35,9 +47,11 @@ type PartyCol = {
   thClassName: string;
   tdClassName?: string;
   cell: (p: PartyDeserialized) => ReactNode;
+  /** Edição inline por clique duplo. Ausente = coluna só de leitura. */
+  edit?: InlineEditor<PartyDeserialized>;
 };
 
-export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props) {
+export function PartyList({ parties, onEdit, onDelete, onDeleteMany, onInlineSave, density = "full" }: Props) {
   const rows: PartyRow[] = useMemo(
     () =>
       parties.map((p) => ({
@@ -56,6 +70,13 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
       thClassName: "px-3 py-2",
       tdClassName: "px-3 py-2",
       cell: (p) => <Badge className={partyStatusColor(p.status)}>{p.status}</Badge>,
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Status",
+        options: PARTY_STATUSES.map((v) => ({ value: v, label: v })),
+        get: (p) => p.status,
+        save: (p, v) => onInlineSave(p, { status: v }),
+      },
     },
     title: {
       id: "title",
@@ -65,6 +86,12 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
       thClassName: "px-3 py-2",
       tdClassName: "px-3 py-2 font-medium",
       cell: (p) => p.title,
+      edit: onInlineSave && {
+        kind: "text",
+        label: "Título",
+        get: (p) => p.title,
+        save: (p, raw) => onInlineSave(p, { title: raw.trim() }),
+      },
     },
     date: {
       id: "date",
@@ -73,6 +100,12 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
       thClassName: "px-3 py-2",
       tdClassName: "px-3 py-2 text-muted-foreground",
       cell: (p) => (p.date ? formatDate(p.date) : EMPTY_VALUE),
+      edit: onInlineSave && {
+        kind: "date",
+        label: "Data",
+        get: (p) => p.date ?? "",
+        save: (p, raw) => onInlineSave(p, { date: raw.trim() || null }),
+      },
     },
     venue: {
       id: "venue",
@@ -89,6 +122,12 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
       thClassName: "px-3 py-2 text-right",
       tdClassName: "px-3 py-2 text-right tabular-nums text-muted-foreground",
       cell: (p) => p.expected_capacity ?? EMPTY_VALUE,
+      edit: onInlineSave && {
+        kind: "number",
+        label: "Capacidade",
+        get: (p) => p.expected_capacity?.toString() ?? "",
+        save: (p, raw) => onInlineSave(p, { expected_capacity: parseDecimalBR(raw) ?? null }),
+      },
     },
     revenue: {
       id: "revenue",
@@ -139,6 +178,35 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
       locked: colDefs[id].locked,
     }))
   );
+  // Quais colunas aparecem. Mesma lista alimenta <colgroup>, cabeçalho e
+  // corpo: filtrar num lugar só é o que impede os três de dessincronizarem.
+  const vis = useColumnVisibility(
+    "parties",
+    ["status", "title", "date", "venue", "capacity", "revenue", "actions"].map((id) => ({
+      id,
+      label: colDefs[id].header || id,
+      locked: colDefs[id].locked,
+    }))
+  );
+  const colMenu = useColumnMenu({ vis });
+  const shownOrder = vis.filterVisible(oc.order);
+  const ie = useInlineEdit<PartyDeserialized>((p) => p.id);
+
+  // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
+  // mesmos renderizadores. Coluna nova aparece no card sozinha.
+  const sel = useRowSelection(sorted, (p: PartyDeserialized) => p.id);
+  const rowMenu = useRowMenu({
+    onEdit,
+    onDelete,
+    selection: { api: sel, onDeleteMany, noun: ["festa", "festas"] },
+    card: (row: PartyDeserialized) => ({
+      title: row.title,
+      fields: oc.order
+        .filter((id) => colDefs[id].header)
+        .map((id) => ({ label: colDefs[id].header, value: colDefs[id].cell(row) })),
+    }),
+  });
+
 
   if (parties.length === 0) {
     return (
@@ -151,11 +219,12 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
   const compact = density === "compact";
   return (
     <div className="overflow-x-auto rounded-md border">
+      <SelectionBar sel={sel} total={sorted.length} noun={["festa", "festas"]} onDelete={onDeleteMany} />
       <table className={cn("w-full", compact ? "text-xs [&_td]:py-1 [&_th]:py-1" : "text-sm")}>
         <thead>
           <OrderableHeader oc={oc}>
             <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 const active = !!c.sortKey && sortKey === c.sortKey;
                 return (
@@ -165,7 +234,12 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
                     locked={c.locked}
                     className={cn(c.thClassName, c.sortKey && "cursor-pointer")}
                     onClick={c.sortKey ? () => handleSort(c.sortKey!) : undefined}
-                    title={c.locked ? undefined : "Clique pra ordenar · arraste pra reposicionar"}
+                    onContextMenu={(e) => colMenu.openFor(e, id)}
+                    title={
+                      c.locked
+                        ? "Botão direito: escolher colunas"
+                        : "Clique pra ordenar · arraste pra reposicionar · botão direito pra escolher colunas"
+                    }
                   >
                     {c.sortKey ? (
                       <SortLabel label={c.header} active={active} dir={active ? sortDir : null} />
@@ -182,15 +256,17 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
           {sorted.map((p) => (
             <tr
               key={p.id}
-              className={cn("cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/20", INTERACTIVE_ROW_CLASS)}
-              {...interactiveRowProps(() => onEdit(p))}
-              title="Clique pra editar"
+              className={cn("cursor-pointer border-b transition-colors last:border-0 hover:bg-muted/20", INTERACTIVE_ROW_CLASS, sel.rowClass(p))}
+              {...interactiveRowProps(() => onEdit(p), "double")}
+              {...sel.rowProps(p)}
+              onContextMenu={(e) => rowMenu.openFor(e, p)}
+              title="Clique duplo pra editar · botão direito pra mais opções"
             >
-              {oc.order.map((id) => {
+              {shownOrder.map((id) => {
                 const c = colDefs[id];
                 return (
-                  <td key={id} className={c.tdClassName}>
-                    {c.cell(p)}
+                  <td key={id} className={c.tdClassName} {...ie.cellProps(p, id, c.edit)}>
+                    {c.edit && ie.isEditing(p, id) ? ie.field(p, c.edit) : c.cell(p)}
                   </td>
                 );
               })}
@@ -198,6 +274,9 @@ export function PartyList({ parties, onEdit, onDelete, density = "full" }: Props
           ))}
         </tbody>
       </table>
+      {colMenu.element}
+      {rowMenu.element}
+      {ie.element}
     </div>
   );
 }

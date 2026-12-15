@@ -49,6 +49,9 @@ import { startAutoSync } from "@/lib/mobileSync";
 const DashboardPage = lazy(() =>
   import("@/modules/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage }))
 );
+const CalendarPage = lazy(() =>
+  import("@/modules/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage }))
+);
 const RelacionamentoDashboard = lazy(() =>
   import("@/modules/dashboard/GroupDashboards").then((m) => ({ default: m.RelacionamentoDashboard }))
 );
@@ -482,6 +485,7 @@ function RoutedApp() {
         <Routes>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
+            <Route path="calendario" element={<CalendarPage />} />
             <Route path="hoje" element={<TodayPage />} />
             <Route path="relatorio" element={<MonthlyReportPage />} />
             <Route path="relacionamento" element={<RelacionamentoDashboard />} />

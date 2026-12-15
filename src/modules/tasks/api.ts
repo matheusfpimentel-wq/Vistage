@@ -171,8 +171,18 @@ export async function updateTask(input: TaskUpdateInput): Promise<void> {
   const sets = cols.map((c, i) => `${c} = $${i + 1}`).join(", ");
   const values = cols.map((k) => payload[k]);
   values.push(id);
+  // Carimbo de conclusão (v191). Concluir grava a data LOCAL de hoje, mas só se
+  // ainda não houver carimbo — reeditar uma tarefa já concluída não reescreve o
+  // dia em que ela foi concluída. Reabrir (sair de Concluída) limpa o carimbo,
+  // senão a linha do tempo guardaria um marco de algo que voltou a ser pendência.
+  const stamp =
+    rest.status === "Concluída"
+      ? ", completed_at = COALESCE(completed_at, date('now','localtime'))"
+      : rest.status != null
+        ? ", completed_at = NULL"
+        : "";
   await db.execute(
-    `UPDATE tasks SET ${sets}, updated_at = CURRENT_TIMESTAMP WHERE id = $${values.length}`,
+    `UPDATE tasks SET ${sets}${stamp}, updated_at = CURRENT_TIMESTAMP WHERE id = $${values.length}`,
     values
   );
   emitDataChanged();
@@ -322,7 +332,9 @@ export async function completeAndRecur(task: Task): Promise<number | null> {
   // chamadas antes do React re-renderizar, só a primeira pega rowsAffected=1 e
   // cria a próxima ocorrência — a segunda vê 0 e sai sem duplicar a recorrência.
   const claim = await db.execute(
-    `UPDATE tasks SET status = 'Concluída', updated_at = CURRENT_TIMESTAMP
+    `UPDATE tasks SET status = 'Concluída',
+            completed_at = COALESCE(completed_at, date('now','localtime')),
+            updated_at = CURRENT_TIMESTAMP
        WHERE id = $1 AND status <> 'Concluída'`,
     [task.id]
   );
@@ -496,8 +508,12 @@ export async function syncLinkedTasksStatus(
   status: TaskStatus
 ): Promise<void> {
   const db = getDb();
+  const stamp =
+    status === "Concluída"
+      ? ", completed_at = COALESCE(completed_at, date('now','localtime'))"
+      : "";
   await db.execute(
-    `UPDATE tasks SET status = $1, updated_at = CURRENT_TIMESTAMP
+    `UPDATE tasks SET status = $1${stamp}, updated_at = CURRENT_TIMESTAMP
        WHERE id IN (
          SELECT task_id FROM task_links WHERE entity_type = $2 AND entity_id = $3
        )

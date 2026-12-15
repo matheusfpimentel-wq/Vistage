@@ -268,7 +268,7 @@ export async function updateGig(input: GigUpdateInput): Promise<void> {
     const prepTaskId = rows[0]?.prep_task_id;
     if (prepTaskId) {
       await db.execute(
-        `UPDATE tasks SET status='Concluída', updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'`,
+        `UPDATE tasks SET status='Concluída', completed_at=COALESCE(completed_at, date('now','localtime')), updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'`,
         [prepTaskId]
       ).catch(() => {});
     }
@@ -348,7 +348,7 @@ export async function updateGig(input: GigUpdateInput): Promise<void> {
       if (dtid) {
         await db
           .execute(
-            "UPDATE tasks SET status='Concluída', updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'",
+            "UPDATE tasks SET status='Concluída', completed_at=COALESCE(completed_at, date('now','localtime')), updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'",
             [dtid]
           )
           .catch(() => {});
@@ -425,7 +425,7 @@ export async function updateGig(input: GigUpdateInput): Promise<void> {
           } else if (g.payment_task_id) {
             if (fullyPaid) {
               await db.execute(
-                `UPDATE tasks SET status='Concluída', updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'`,
+                `UPDATE tasks SET status='Concluída', completed_at=COALESCE(completed_at, date('now','localtime')), updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND status<>'Concluída'`,
                 [g.payment_task_id]
               );
             } else if (wantTask) {

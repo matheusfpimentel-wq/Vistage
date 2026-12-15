@@ -57,7 +57,7 @@ export function ContentPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Content | null>(null);
-  const [formDefaults, setFormDefaults] = useState<{ title?: string; track_id?: number | null } | null>(null);
+  const [formDefaults, setFormDefaults] = useState<{ title?: string; track_id?: number | null; publish_date?: string | null } | null>(null);
   const [networkOptions, setNetworkOptions] = useState<string[]>([
     ...CONTENT_NETWORKS,
   ]);
@@ -109,6 +109,9 @@ export function ContentPage() {
   useEffect(() => {
     // ?new=1 (alerta "Nenhum conteúdo sendo produzido") → abre form em branco.
     if (searchParams.get("new")) {
+      // ?data=AAAA-MM-DD vem do calendário: já nasce com a data de publicação.
+      const data = searchParams.get("data");
+      if (data) setFormDefaults({ publish_date: data });
       setEditing(null);
       setFormOpen(true);
       setSearchParams({}, { replace: true });
@@ -127,6 +130,17 @@ export function ContentPage() {
       setSearchParams({}, { replace: true });
     }
   }, []);
+
+  // ?open=<id> — calendário, linha do tempo e busca global abrem o conteúdo
+  // aqui. Depende de `items` porque a lista chega depois do primeiro render.
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId) return;
+    const c = items.find((x) => x.id === Number(openId));
+    if (!c) return;
+    openEdit(c);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void loadIdentity().then((identity) => {

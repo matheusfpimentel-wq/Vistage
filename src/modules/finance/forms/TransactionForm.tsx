@@ -60,6 +60,12 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   transaction?: FinanceTransaction | null;
   defaultKind?: TransactionKind;
+  /**
+   * Data já escolhida ao abrir em modo CRIAR — vem do calendário, onde o item
+   * nasce do dia em que se clicou. Ignorada ao editar: ali a data é a que está
+   * gravada.
+   */
+  defaultDate?: string | null;
   onSaved: () => void;
 };
 
@@ -133,6 +139,7 @@ export function TransactionForm({
   transaction,
   defaultKind = "income",
   onSaved,
+  defaultDate,
 }: Props) {
   const [state, setState] = useState<FormState>(emptyState(defaultKind));
   const [saving, setSaving] = useState(false);
@@ -175,7 +182,12 @@ export function TransactionForm({
 
   useEffect(() => {
     if (transaction) setState(txToState(transaction));
-    else setState(emptyState(defaultKind));
+    else
+      setState(
+        defaultDate
+          ? { ...emptyState(defaultKind), date: defaultDate }
+          : emptyState(defaultKind)
+      );
     setErrors({});
     setDirty(false);
   }, [transaction, defaultKind, open]);

@@ -27,6 +27,7 @@ import {
   deleteTransaction,
   listCategories,
   listTransactions,
+  updateTransaction,
   type TransactionFilters,
 } from "./api";
 import {
@@ -199,6 +200,25 @@ export function FinancePage() {
     toast.success("Transação excluída");
   }
 
+  async function handleDeleteMany(ts: FinanceTransactionWithCategory[]) {
+    if (ts.length === 0) return;
+    const linked = ts.filter((t) => t.gig_id).length;
+    const ok = await confirm({
+      title: "Excluir transações",
+      description:
+        `Excluir ${ts.length} transações selecionadas?` +
+        (linked > 0
+          ? ` ${linked} ${linked === 1 ? "está vinculada" : "estão vinculadas"} a uma GIG — some só o lançamento, a GIG continua.`
+          : ""),
+      confirmLabel: "Excluir",
+      destructive: true,
+    });
+    if (!ok) return;
+    await Promise.all(ts.map((t) => deleteTransaction(t.id)));
+    await refresh();
+    toast.success(`${ts.length} transações excluídas`);
+  }
+
   async function handleExportCsv() {
     try {
       const path = await exportTransactionsCsv(transactions);
@@ -217,6 +237,9 @@ export function FinancePage() {
   const monthBalance = monthIncome - monthExpense;
 
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
   const [tab, setTab] = useModuleView<string>("finance", "transactions");
 
   // Deep-link da busca global: ?tab=<aba> cai na aba pedida. Grava na
@@ -228,6 +251,20 @@ export function FinancePage() {
     setTab(wanted);
     const next = new URLSearchParams(searchParams);
     next.delete("tab");
+    setSearchParams(next, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?new=1[&data=AAAA-MM-DD][&tipo=expense] — o calendário lança por aqui.
+  useEffect(() => {
+    if (!searchParams.get("new")) return;
+    setNewDate(searchParams.get("data"));
+    setDefaultKind(searchParams.get("tipo") === "expense" ? "expense" : "income");
+    setEditing(null);
+    setFormOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("new");
+    next.delete("data");
+    next.delete("tipo");
     setSearchParams(next, { replace: true });
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -377,6 +414,13 @@ export function FinancePage() {
               transactions={transactions}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onDeleteMany={(ts) => void handleDeleteMany(ts)}
+              onInlineSave={async (tx, patch) => {
+                // updateTransaction é quem conhece os lançamentos espelhados
+                // (gig_sync/class_sync) e protege os campos que vêm da origem.
+                await updateTransaction({ id: tx.id, ...patch });
+                await refresh();
+              }}
             />
           )}
         </TabsContent>
@@ -399,6 +443,7 @@ export function FinancePage() {
         onOpenChange={setFormOpen}
         transaction={editing}
         defaultKind={defaultKind}
+        defaultDate={newDate}
         onSaved={refresh}
       />
 

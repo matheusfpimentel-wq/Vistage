@@ -71,6 +71,9 @@ type StatusFilter = ClassStatus | "Todas";
 
 export function ClassesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
   const [classes, setClasses] = useState<ClassWithStudent[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [packages, setPackages] = useState<ClassPackage[]>([]);
@@ -134,6 +137,7 @@ export function ClassesPage() {
   useEffect(() => {
     // ?new=1 (alerta "Nenhuma aula à frente") → abre form de nova aula em branco.
     if (searchParams.get("new")) {
+      setNewDate(searchParams.get("data"));
       setEditingClass(null);
       setClassFormOpen(true);
       setSearchParams({}, { replace: true });
@@ -568,6 +572,7 @@ export function ClassesPage() {
         open={classFormOpen}
         onOpenChange={setClassFormOpen}
         session={editingClass}
+        defaultDate={newDate}
         onSaved={refresh}
       />
       <StudentForm

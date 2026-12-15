@@ -20,7 +20,7 @@ import { toast } from "@/components/ui/toaster";
 import { confirmDialog } from "@/components/ui/confirm";
 import { useNewItemShortcut } from "@/lib/shortcuts";
 import { PARTY_STATUSES, type PartyDeserialized, type PartyStatus } from "./types";
-import { deleteParty, listParties } from "./api";
+import { deleteParty, listParties, updateParty } from "./api";
 import { PartyForm } from "./forms/PartyForm";
 import { PartyList } from "./views/PartyList";
 import { PartyCards } from "./views/PartyCards";
@@ -39,6 +39,9 @@ export function PartiesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PartyDeserialized | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -71,6 +74,7 @@ export function PartiesPage() {
   // edita a festa que gerou o alerta (resolve da lista já carregada).
   useEffect(() => {
     if (searchParams.get("new")) {
+      setNewDate(searchParams.get("data"));
       openCreate();
       setSearchParams({}, { replace: true });
       return;
@@ -88,6 +92,22 @@ export function PartiesPage() {
     if (!(await confirmDialog({ title: "Excluir", description: `Excluir a produção "${p.title}"?`, confirmLabel: "Excluir", destructive: true }))) return;
     await deleteParty(p.id);
     toast.success("Produção excluída");
+    await refresh();
+  }
+
+  async function handleDeleteMany(ps: PartyDeserialized[]) {
+    if (ps.length === 0) return;
+    if (
+      !(await confirmDialog({
+        title: "Excluir festas",
+        description: `Excluir ${ps.length} festas selecionadas?`,
+        confirmLabel: "Excluir",
+        destructive: true,
+      }))
+    )
+      return;
+    await Promise.all(ps.map((p) => deleteParty(p.id)));
+    toast.success(`${ps.length} festas excluídas`);
     await refresh();
   }
 
@@ -174,6 +194,11 @@ export function PartiesPage() {
               parties={filtered}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onDeleteMany={(ps) => void handleDeleteMany(ps)}
+              onInlineSave={async (party, patch) => {
+                await updateParty({ id: party.id, ...patch });
+                await refresh();
+              }}
               density={density}
             />
           </TabsContent>
@@ -184,6 +209,7 @@ export function PartiesPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         party={editing}
+        defaultDate={newDate}
         onSaved={() => void refresh()}
       />
     </div>
