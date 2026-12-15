@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { EMPTY_VALUE } from "@/lib/format";
 import { useSearchParams } from "react-router-dom";
-import { Building2, LayoutGrid, List, Loader2, Map, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Building2, LayoutGrid, List, Loader2, Map, Pencil, Plus, Trash2 } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 const VenueMap = lazy(() =>
@@ -26,27 +26,45 @@ import {
   deleteVenue,
   getVenue,
   listVenues,
+  reorderVenues,
   updateVenue,
   type VenueFilters,
 } from "./api";
 import {
+  VENUE_GROUP_BY_LABEL,
+  VENUE_GROUP_BYS,
   VENUE_PRIORITIES,
   VENUE_TYPES,
   type Venue,
-  type VenueType,
+  type VenueGroupBy,
 } from "./types";
-import { VenuePriorityBadge, prioritySortWeight } from "./components/VenueStar";
+import { VenueCardsView, venueDisplayOrder } from "./views/VenueCardsView";
+import { VenuePriorityBadge } from "./components/VenueStar";
 import { SortableHeader, useTableSort } from "@/lib/useTableSort";
 import { useNewItemShortcut } from "@/lib/shortcuts";
-import { useImageUrl } from "@/lib/uploads";
 import { useModuleView } from "@/lib/moduleView";
-import { PendingTasksBadge } from "@/modules/tasks/components/PendingTasksBadge";
+import { persistDocSetting } from "@/lib/docSettings";
 import { PendingTasksProvider } from "@/modules/tasks/components/PendingTasksContext";
 import { cn } from "@/lib/utils";
 import { ModuleToolbar } from "@/components/shared/ModuleToolbar";
 import { ViewToggle } from "@/components/shared/ViewToggle";
 
 type ViewMode = "cards" | "list" | "map";
+
+// Prefixo `vistage.cols.` = chave PORTÁTIL: o agrupamento escolhido viaja no
+// .vistage e volta ao abrir o documento noutra máquina.
+const GROUP_BY_KEY = "vistage.cols.groupBy.venues";
+
+function readGroupBy(): VenueGroupBy | null {
+  try {
+    const v = localStorage.getItem(GROUP_BY_KEY);
+    return v && (VENUE_GROUP_BYS as readonly string[]).includes(v)
+      ? (v as VenueGroupBy)
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Filtro de várias escolhas em fichas. Nenhuma marcada = filtro DESLIGADO (todos
@@ -92,10 +110,6 @@ function FilterChips({
   );
 }
 
-const CARD_GROUPS: Array<VenueType | "__other__"> = [
-  "Club", "Bar", "Espaço para eventos", "Festival", "Teatro", "Outro", "__other__",
-];
-
 export function VenuesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -110,6 +124,11 @@ export function VenuesPage() {
     maxCapacity: null,
   });
   const [view, setView] = useModuleView<ViewMode>("venues", "cards");
+  // A escolha do agrupamento viaja no .vistage: o prefixo `vistage.cols.` é
+  // portátil, então abrir o documento noutra máquina mantém a visão.
+  const [groupBy, setGroupBy] = useState<VenueGroupBy>(
+    () => readGroupBy() ?? "venue_type"
+  );
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Venue | null>(null);
@@ -140,10 +159,7 @@ export function VenuesPage() {
     try {
       const data = await listVenues(queryFilters);
       setVenues(data);
-      cardOrderRef.current = [...data].sort((a, b) => {
-        const w = prioritySortWeight(a.priority) - prioritySortWeight(b.priority);
-        return w !== 0 ? w : a.name.localeCompare(b.name);
-      });
+      cardOrderRef.current = [...data].sort(venueDisplayOrder);
     } finally {
       setLoading(false);
     }
@@ -185,25 +201,28 @@ export function VenuesPage() {
 
   const cardVenues = cardOrderRef.current.length > 0 ? cardOrderRef.current : [...venues];
 
-  const groupedCards = useMemo(() => {
-    const groups: Array<{ key: string; label: string; items: Venue[] }> = [];
-    for (const group of CARD_GROUPS) {
-      const items =
-        group === "__other__"
-          ? cardVenues.filter((v) => !v.venue_type)
-          : cardVenues.filter((v) => v.venue_type === group);
-      if (items.length === 0) continue;
-      const label =
-        group === "__other__" ? "Sem tipo" :
-        group === "Club" ? "Clubs" :
-        group === "Bar" ? "Bares" :
-        group === "Espaço para eventos" ? "Espaços para eventos" :
-        group === "Festival" ? "Festivais" :
-        group === "Teatro" ? "Teatros" : group;
-      groups.push({ key: group, label, items });
+  function changeGroupBy(next: VenueGroupBy) {
+    setGroupBy(next);
+    void persistDocSetting(GROUP_BY_KEY, next);
+  }
+
+  /** Move o venue pra outra categoria do agrupamento atual. */
+  async function reassignGroup(v: Venue, groupKey: string) {
+    const patch: Partial<Venue> =
+      groupBy === "venue_type"
+        ? { venue_type: groupKey === "__none__" ? null : (groupKey as Venue["venue_type"]) }
+        : groupBy === "priority"
+          ? { priority: groupKey === "__none__" ? null : (groupKey as Venue["priority"]) }
+          : groupBy === "accepts_events"
+            ? { accepts_events: groupKey === "yes" ? 1 : 0 }
+            : {};
+    if (Object.keys(patch).length === 0) return;
+    try {
+      await updateVenue({ id: v.id, ...patch });
+    } catch (e) {
+      toast.error(`Erro: ${String(e)}`);
     }
-    return groups;
-  }, [cardVenues]);
+  }
 
   function openCreate() {
     setEditing(null);
@@ -375,6 +394,22 @@ export function VenuesPage() {
           </>
         }
         leftControls={
+          <>
+          {view === "cards" && (
+            <Select value={groupBy} onValueChange={(v) => changeGroupBy(v as VenueGroupBy)}>
+              <SelectTrigger className="h-9 w-auto gap-1 px-2 text-xs">
+                <span className="text-muted-foreground">Agrupar:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VENUE_GROUP_BYS.map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {VENUE_GROUP_BY_LABEL[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <ViewToggle
             options={[
               { value: "cards", label: "Cards", icon: LayoutGrid },
@@ -384,6 +419,7 @@ export function VenuesPage() {
             value={view}
             onChange={setView}
           />
+          </>
         }
         resultCount={venues.length}
         resultLabel="venues"
@@ -412,30 +448,23 @@ export function VenuesPage() {
         />
       ) : view === "cards" ? (
         <PendingTasksProvider entityType="venue">
-        <div className="space-y-6">
-          {groupedCards.map((group) => (
-            <div key={group.key}>
-              <div className="mb-2 flex items-center gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {group.label}
-                </h3>
-                <Badge variant="outline" className="text-xs">{group.items.length}</Badge>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {group.items.map((v) => (
-                  <VenueCard
-                    key={v.id}
-                    venue={v}
-                    onOpen={() => openDetail(v)}
-                    onEdit={() => openEdit(v)}
-                    onDelete={() => void handleDelete(v)}
-                    onCyclePriority={() => void cyclePriority(v)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+          <VenueCardsView
+            venues={cardVenues}
+            groupBy={groupBy}
+            onOpen={openDetail}
+            onEdit={openEdit}
+            onDelete={(v) => void handleDelete(v)}
+            onCyclePriority={(v) => void cyclePriority(v)}
+            onReassign={reassignGroup}
+            onReorder={async (ids) => {
+              try {
+                await reorderVenues(ids);
+              } catch (e) {
+                toast.error(`Erro ao salvar a ordem: ${String(e)}`);
+              }
+              await refresh();
+            }}
+          />
         </PendingTasksProvider>
       ) : (
         <div className="overflow-x-auto rounded-md border">
@@ -539,116 +568,6 @@ export function VenuesPage() {
           openEdit(v);
         }}
       />
-    </div>
-  );
-}
-
-function VenueCard({
-  venue: v,
-  onOpen,
-  onEdit,
-  onDelete,
-  onCyclePriority,
-}: {
-  venue: Venue;
-  onOpen: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  onCyclePriority: () => void;
-}) {
-  const photoUrl = useImageUrl(v.photo_path);
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onOpen();
-      }}
-      className={cn(
-        "group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left transition hover:border-primary hover:shadow-md",
-        v.is_closed === 1 && "opacity-50"
-      )}
-    >
-      {v.priority && (
-        <div className="absolute left-2 top-2 z-10">
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onCyclePriority(); }}
-            title="Clique para mudar prioridade"
-          >
-            <VenuePriorityBadge priority={v.priority} />
-          </button>
-        </div>
-      )}
-      <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition group-hover:opacity-100">
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-7 w-7 shadow-sm"
-          aria-label="Editar"
-          onClick={(e) => {
-            e.stopPropagation();
-            onEdit();
-          }}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="h-7 w-7 shadow-sm"
-          aria-label="Excluir"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-        >
-          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-        </Button>
-      </div>
-      <div className="h-32 w-full bg-muted">
-        {photoUrl ? (
-          <img
-            src={photoUrl}
-            alt={v.name}
-            className="h-full w-full object-cover transition group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
-            <Building2 className="h-8 w-8" />
-          </div>
-        )}
-      </div>
-      <div className="space-y-1.5 p-3">
-        <div className="flex items-center gap-2 leading-tight">
-          <span className="font-medium">{v.name}</span>
-          {v.is_closed === 1 && <Badge variant="destructive" className="text-xs">Fechado</Badge>}
-          <PendingTasksBadge entityType="venue" entityId={v.id} className="ml-auto" />
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {[v.city, v.state].filter(Boolean).join(" / ") || EMPTY_VALUE}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {v.capacity && (
-            <Badge variant="outline" className="gap-1">
-              <Users className="h-3 w-3" />
-              {v.capacity}
-            </Badge>
-          )}
-          {v.founded_year && <span className="tabular-nums">desde {v.founded_year}</span>}
-          {!v.priority && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onCyclePriority(); }}
-              className="text-xs text-muted-foreground/40 hover:text-muted-foreground transition"
-              title="Definir prioridade"
-            >
-              + prioridade
-            </button>
-          )}
-        </div>
-      </div>
     </div>
   );
 }
