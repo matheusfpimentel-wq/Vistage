@@ -1,31 +1,70 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Award,
-  Calendar,
-  CheckCircle2,
-  FileDown,
-  GraduationCap,
-  Lightbulb,
-  ListPlus,
-  Loader2,
-  MapPin,
-  Megaphone,
-  Mic2,
-  Music2,
-  PartyPopper,
-  Star,
-  TrendingUp,
-  Users,
-} from "lucide-react";
+import { Award, FileDown, Loader2, SlidersHorizontal, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { useColumnVisibility } from "@/lib/columnVisibility";
+import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
 import { MONTH_NAMES, loadWrapped, type Period, type WrappedData } from "./careerWrapped";
+import {
+  WRAPPED_GROUPS,
+  WRAPPED_INDICATORS,
+  WRAPPED_VISIBILITY_COLUMNS,
+  wrappedHeadline,
+  type WrappedIndicator,
+} from "./wrappedIndicators";
 
-async function exportWrappedPdf(data: WrappedData): Promise<void> {
+/**
+ * Carreira em números — a tela de EXIBIR.
+ *
+ * Diferente do resto do app, que é ferramenta de trabalho, esta aqui é pra
+ * olhar e mostrar: capa com um número grande, números em tipografia de pôster
+ * e nada de moldura de card em volta de cada dado. Por isso a licença estética
+ * (degradê, sulcos de vinil, versalete) fica confinada a este arquivo — não
+ * vira padrão do app (UI_GUIDELINES §1).
+ *
+ * Os indicadores vêm do catálogo em `wrappedIndicators.tsx`, e quais aparecem
+ * sai do mesmo `useColumnVisibility` do "Ver" das tabelas: a escolha viaja no
+ * .vistage e o PDF sai igual ao que está na tela.
+ */
+
+/** Sulcos de vinil atrás da capa. Decorativo puro — fora da árvore acessível. */
+function VinylGrooves() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute -right-20 top-1/2 h-[22rem] w-[22rem] -translate-y-1/2 opacity-20"
+      viewBox="0 0 200 200"
+      fill="none"
+    >
+      {Array.from({ length: 9 }, (_, i) => (
+        <circle
+          key={i}
+          cx="100"
+          cy="100"
+          r={14 + i * 9.5}
+          stroke="currentColor"
+          strokeWidth="0.7"
+        />
+      ))}
+      <circle cx="100" cy="100" r="6" fill="currentColor" opacity="0.5" />
+    </svg>
+  );
+}
+
+async function exportWrappedPdf(
+  data: WrappedData,
+  visible: WrappedIndicator[]
+): Promise<void> {
   const kit = await import("@/lib/pdfKit");
   const { savePdfDoc } = await import("@/lib/savePdf");
   const doc = await kit.createPdf();
@@ -49,58 +88,19 @@ async function exportWrappedPdf(data: WrappedData): Promise<void> {
     y += 17;
   };
 
-  if (data.totalGigs > 0) {
-    h2("GIGs"); y -= 4;
-    kv("Total de shows", String(data.totalGigs));
-    kv("Cidades diferentes", String(data.uniqueCities));
-    if (data.topCity) kv("Cidade mais visitada", `${data.topCity} (${data.topCityCount}×)`);
-    if (data.topMonth) kv("Mês mais agitado", `${data.topMonth} (${data.topMonthCount} shows)`);
-    if (data.avgRating != null) kv("Nota média dos contratantes", data.avgRating.toFixed(1) + " / 5");
-    y += 10;
-  }
-
-  if (data.totalRevenue > 0) {
-    h2("Financeiro"); y -= 4;
-    kv("Receita total (concluídas)", formatCurrency(data.totalRevenue));
-    kv("Cachê médio", formatCurrency(data.avgCache));
-    if (data.bestGig) kv(`Maior cachê (${formatDate(data.bestGig.date)})`, formatCurrency(data.bestGig.cache));
-    y += 10;
-  }
-
-  if (data.aulasGiven > 0) {
-    h2("Ensino"); y -= 4;
-    kv("Aulas no período", String(data.aulasGiven));
-    kv("Alunos atendidos", String(data.activeStudents));
-    if (data.teachingRevenue > 0) kv("Receita com aulas", formatCurrency(data.teachingRevenue));
-    y += 10;
-  }
-
-  if (data.topContractor || data.newFans > 0) {
-    h2("Relacionamentos"); y -= 4;
-    if (data.topContractor) kv("Contratante do período", `${data.topContractor} — ${formatCurrency(data.topContractorRevenue)}`);
-    kv("Novos fãs cadastrados", String(data.newFans));
-    y += 10;
-  }
-
-  if (data.partiesRealized > 0 || data.contentPublished > 0 || data.ideasCaptured > 0) {
-    h2("Eventos & Conteúdo"); y -= 4;
-    if (data.partiesRealized > 0) kv("Festas realizadas", String(data.partiesRealized));
-    if (data.contentPublished > 0) kv("Conteúdos publicados", String(data.contentPublished));
-    if (data.ideasCaptured > 0) kv("Ideias capturadas", String(data.ideasCaptured));
-    y += 10;
-  }
-
-  if (data.newTracks > 0 || data.focusSessionCount > 0) {
-    h2("Produção & Foco"); y -= 4;
-    kv("Novas músicas iniciadas", String(data.newTracks));
-    kv("Sessões de foco", String(data.focusSessionCount));
-    kv("Horas em foco", `${data.focusHours}h`);
-  }
-
-  if (data.tasksCompleted > 0 || data.tasksCreated > 0) {
-    h2("Tarefas"); y -= 4;
-    if (data.tasksCompleted > 0) kv("Tarefas concluídas", String(data.tasksCompleted));
-    if (data.tasksCreated > 0) kv("Tarefas novas", String(data.tasksCreated));
+  // Mesma ordem e mesmo recorte da tela — quem exporta espera o que está vendo.
+  for (const g of WRAPPED_GROUPS) {
+    const rows = visible
+      .filter((i) => i.group === g.id)
+      .map((i) => ({ ind: i, value: i.value(data) }))
+      .filter((r): r is { ind: WrappedIndicator; value: string } => r.value != null);
+    if (rows.length === 0) continue;
+    h2(g.label);
+    y -= 4;
+    for (const r of rows) {
+      const sub = r.ind.sub?.(data);
+      kv(sub ? `${r.ind.label} (${sub})` : r.ind.label, r.value);
+    }
     y += 10;
   }
 
@@ -122,42 +122,35 @@ async function exportWrappedPdf(data: WrappedData): Promise<void> {
   await savePdfDoc(doc, `carreira-${data.periodSlug}`);
 }
 
-function StatTile({ icon, label, value, sub, accent = false }: {
-  icon: React.ReactNode;
-  label: string;
-  value: string | number;
-  sub?: string;
-  accent?: boolean;
+/** Um número, em tipografia de pôster: filete em cima, rótulo miúdo, valor grande. */
+function Figure({
+  indicator,
+  value,
+  sub,
+}: {
+  indicator: WrappedIndicator;
+  value: string;
+  sub?: string | null;
 }) {
+  const Icon = indicator.icon;
+  // Nome próprio (cidade, contratante, mês) não cabe em 3rem — encolhe o corpo
+  // conforme o texto cresce, em vez de estourar a coluna.
+  const long = value.length > 14;
   return (
-    <Card className={accent ? "border-primary/40 bg-primary/5" : ""}>
-      <CardContent className="pt-4 pb-4">
-        <div className="flex items-start gap-3">
-          <div className={`mt-0.5 rounded-md p-1.5 ${accent ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
-            {icon}
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="text-2xl font-bold tabular-nums leading-tight">{value}</div>
-            {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function Section({ icon, title, children }: {
-  icon: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-        {icon} {title}
-      </h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    <div className="border-t border-border/70 pt-3">
+      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+        <Icon className="h-3 w-3" aria-hidden="true" />
+        {indicator.label}
+      </div>
+      <div
+        className={cn(
+          "mt-1 font-semibold leading-none tabular-nums",
+          long ? "text-xl" : "text-[2.1rem]"
+        )}
+      >
+        {value}
+      </div>
+      {sub && <div className="mt-1.5 text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
 }
@@ -169,6 +162,9 @@ export function CareerWrappedPage() {
   const [data, setData] = useState<WrappedData | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const vis = useColumnVisibility("wrapped", WRAPPED_VISIBILITY_COLUMNS);
 
   const period = useMemo<Period>(() => {
     if (year === "all") return { prefix: "", label: "Todos os anos", slug: "todos", year };
@@ -201,11 +197,39 @@ export function CareerWrappedPage() {
     }
   }
 
+  const visible = useMemo(
+    () => WRAPPED_INDICATORS.filter((i) => !vis.isHidden(i.id)),
+    [vis.hidden] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const headline = useMemo(
+    () => (data ? wrappedHeadline(data, vis.hidden) : null),
+    [data, vis.hidden]
+  );
+
+  /**
+   * Grupos que têm pelo menos um indicador visível COM valor no período. O
+   * indicador que virou capa sai da grade — vê-lo de novo três centímetros
+   * abaixo, em corpo menor, só faz a capa parecer enfeite.
+   */
+  const sections = useMemo(() => {
+    if (!data) return [];
+    return WRAPPED_GROUPS.map((g) => ({
+      group: g,
+      figures: visible
+        .filter((i) => i.group === g.id && i.id !== headline?.indicator.id)
+        .map((i) => ({ indicator: i, value: i.value(data), sub: i.sub?.(data) }))
+        .filter((f): f is { indicator: WrappedIndicator; value: string; sub: string | null | undefined } =>
+          f.value != null
+        ),
+    })).filter((s) => s.figures.length > 0);
+  }, [data, visible, headline]);
+
   async function handleExport() {
     if (!data) return;
     setExporting(true);
     try {
-      await exportWrappedPdf(data);
+      await exportWrappedPdf(data, visible);
       toast.success("Relatório exportado em PDF");
     } catch {
       toast.error("Erro ao exportar PDF");
@@ -214,17 +238,10 @@ export function CareerWrappedPage() {
     }
   }
 
-  const isEmpty = !!data &&
-    data.totalGigs === 0 &&
-    data.aulasGiven === 0 &&
-    data.partiesRealized === 0 &&
-    data.newTracks === 0 &&
-    data.contentPublished === 0 &&
-    data.ideasCaptured === 0 &&
-    data.newFans === 0 &&
-    data.focusSessionCount === 0 &&
-    data.tasksCompleted === 0 &&
-    data.tasksCreated === 0;
+  // "Vazio" é não ter NENHUM número pra mostrar — seja porque nada aconteceu no
+  // período, seja porque todo indicador foi desligado. A mensagem muda de acordo.
+  const isEmpty = !headline && sections.length === 0 && data?.highlights.length === 0;
+  const allOff = visible.length === 0;
 
   return (
     <div className="space-y-6">
@@ -258,6 +275,15 @@ export function CareerWrappedPage() {
               </SelectContent>
             </Select>
           )}
+          <Button variant="outline" onClick={() => setPickerOpen(true)}>
+            <SlidersHorizontal className="h-4 w-4" />
+            Indicadores
+            {vis.hiddenCount > 0 && (
+              <Badge variant="secondary" className="ml-1 px-1.5 text-[10px]">
+                {visible.length}/{WRAPPED_INDICATORS.length}
+              </Badge>
+            )}
+          </Button>
           <Button variant="outline" onClick={() => void handleExport()} disabled={!data || exporting}>
             {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
             Exportar PDF
@@ -266,49 +292,64 @@ export function CareerWrappedPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-24 text-muted-foreground text-sm">
-          <Loader2 className="h-5 w-5 animate-spin mr-2" /> Carregando…
+        <div className="flex items-center justify-center py-24 text-sm text-muted-foreground">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Carregando…
         </div>
       ) : !data || isEmpty ? (
         <div className="rounded-md border border-dashed p-16 text-center text-sm text-muted-foreground">
           <Award className="mx-auto mb-2 h-8 w-8 opacity-30" />
-          {`Nada registrado em ${data?.periodLabel ?? period.label}.`}
+          {allOff
+            ? "Todos os indicadores estão desligados. Ligue algum em “Indicadores”."
+            : `Nada registrado em ${data?.periodLabel ?? period.label}.`}
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Headline (só quando há shows) */}
-          {data.totalGigs > 0 && (
-            <Card className="border-primary/30 bg-gradient-to-br from-primary/5 to-primary/0">
-              <CardContent className="py-6">
-                <div className="text-center space-y-1">
-                  <div className="text-5xl font-extrabold tabular-nums text-primary">{data.totalGigs}</div>
-                  <div className="text-sm text-muted-foreground">
-                    {data.periodLabel === "Todos os anos" ? "shows no total" : `shows · ${data.periodLabel}`}
-                  </div>
-                  {data.uniqueCities > 0 && (
-                    <div className="text-xs text-muted-foreground">em {data.uniqueCities} cidade{data.uniqueCities !== 1 ? "s" : ""} diferentes</div>
-                  )}
+        <div className="space-y-8">
+          {/* Capa */}
+          {headline && (
+            <div className="relative overflow-hidden rounded-xl bg-primary-gradient px-8 py-12 text-primary-foreground">
+              <VinylGrooves />
+              <div className="relative">
+                <div className="text-[11px] uppercase tracking-[0.2em] opacity-80">
+                  {data.periodLabel}
                 </div>
-              </CardContent>
-            </Card>
+                <div className="mt-3 text-6xl font-extrabold leading-none tabular-nums sm:text-7xl">
+                  {headline.value}
+                </div>
+                <div className="mt-3 text-sm opacity-90">
+                  {headline.indicator.label.toLowerCase()}
+                  {headline.indicator.sub?.(data) ? ` · ${headline.indicator.sub(data)}` : ""}
+                </div>
+              </div>
+            </div>
           )}
 
-          {/* Shows */}
-          {data.totalGigs > 0 && (
-            <Section icon={<Mic2 className="h-4 w-4" />} title="Shows">
-              {data.topCity && (
-                <StatTile icon={<MapPin className="h-4 w-4" />} label="Cidade mais visitada" value={data.topCity} sub={`${data.topCityCount} show${data.topCityCount !== 1 ? "s" : ""}`} />
-              )}
-              {data.topMonth && (
-                <StatTile icon={<Calendar className="h-4 w-4" />} label="Mês mais agitado" value={data.topMonth} sub={`${data.topMonthCount} show${data.topMonthCount !== 1 ? "s" : ""}`} />
-              )}
-              {data.avgRating != null && (
-                <StatTile icon={<Star className="h-4 w-4" />} label="Nota média dos contratantes" value={data.avgRating.toFixed(1) + " / 5"} accent />
-              )}
-            </Section>
-          )}
+          {/* Seções */}
+          {sections.map(({ group, figures }) => {
+            const Icon = group.icon;
+            return (
+              <section key={group.id}>
+                <h2 className="mb-4 flex items-center gap-2">
+                  <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span className="text-sm font-semibold uppercase tracking-[0.14em]">
+                    {group.label}
+                  </span>
+                  <span className="h-px flex-1 bg-border" />
+                </h2>
+                <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {figures.map((f) => (
+                    <Figure
+                      key={f.indicator.id}
+                      indicator={f.indicator}
+                      value={f.value}
+                      sub={f.sub}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
 
-          {/* Status breakdown */}
+          {/* GIGs por status — contexto do funil, não indicador */}
           {Object.keys(data.gigsByStatus).length > 0 && (
             <div className="flex flex-wrap gap-2">
               {Object.entries(data.gigsByStatus).map(([status, count]) => (
@@ -319,95 +360,83 @@ export function CareerWrappedPage() {
             </div>
           )}
 
-          {/* Financeiro */}
-          {data.totalRevenue > 0 && (
-            <Section icon={<TrendingUp className="h-4 w-4" />} title="Financeiro">
-              <StatTile icon={<TrendingUp className="h-4 w-4" />} label="Receita total (concluídas)" value={formatCurrency(data.totalRevenue)} accent />
-              <StatTile icon={<Award className="h-4 w-4" />} label="Cachê médio" value={formatCurrency(data.avgCache)} />
-              {data.bestGig && (
-                <StatTile icon={<Star className="h-4 w-4" />} label="Maior cachê" value={formatCurrency(data.bestGig.cache)} sub={`${data.bestGig.name} · ${formatDate(data.bestGig.date)}`} />
-              )}
-            </Section>
-          )}
-
-          {/* Ensino (aulas) */}
-          {data.aulasGiven > 0 && (
-            <Section icon={<GraduationCap className="h-4 w-4" />} title="Ensino">
-              <StatTile icon={<GraduationCap className="h-4 w-4" />} label="Aulas no período" value={data.aulasGiven} />
-              <StatTile icon={<Users className="h-4 w-4" />} label="Alunos atendidos" value={data.activeStudents} />
-              {data.teachingRevenue > 0 && (
-                <StatTile icon={<TrendingUp className="h-4 w-4" />} label="Receita com aulas" value={formatCurrency(data.teachingRevenue)} accent />
-              )}
-            </Section>
-          )}
-
-          {/* Relacionamento */}
-          {(data.topContractor || data.newFans > 0) && (
-            <Section icon={<Users className="h-4 w-4" />} title="Relacionamento">
-              {data.topContractor && (
-                <StatTile icon={<Users className="h-4 w-4" />} label="Contratante do período" value={data.topContractor} sub={formatCurrency(data.topContractorRevenue)} accent />
-              )}
-              {data.newFans > 0 && (
-                <StatTile icon={<Users className="h-4 w-4" />} label="Novos fãs cadastrados" value={data.newFans} />
-              )}
-            </Section>
-          )}
-
-          {/* Eventos & Conteúdo */}
-          {(data.partiesRealized > 0 || data.contentPublished > 0 || data.ideasCaptured > 0) && (
-            <Section icon={<PartyPopper className="h-4 w-4" />} title="Eventos & Conteúdo">
-              {data.partiesRealized > 0 && (
-                <StatTile icon={<PartyPopper className="h-4 w-4" />} label="Festas realizadas" value={data.partiesRealized} />
-              )}
-              {data.contentPublished > 0 && (
-                <StatTile icon={<Megaphone className="h-4 w-4" />} label="Conteúdos publicados" value={data.contentPublished} />
-              )}
-              {data.ideasCaptured > 0 && (
-                <StatTile icon={<Lightbulb className="h-4 w-4" />} label="Ideias capturadas" value={data.ideasCaptured} />
-              )}
-            </Section>
-          )}
-
-          {/* Produção & Foco */}
-          {(data.newTracks > 0 || data.focusSessionCount > 0) && (
-            <Section icon={<Music2 className="h-4 w-4" />} title="Produção & Foco">
-              <StatTile icon={<Music2 className="h-4 w-4" />} label="Novas músicas iniciadas" value={data.newTracks} />
-              <StatTile icon={<TrendingUp className="h-4 w-4" />} label="Sessões de foco" value={data.focusSessionCount} />
-              <StatTile icon={<TrendingUp className="h-4 w-4" />} label="Horas em foco" value={`${data.focusHours}h`} />
-            </Section>
-          )}
-
-          {/* Tarefas */}
-          {(data.tasksCompleted > 0 || data.tasksCreated > 0) && (
-            <Section icon={<CheckCircle2 className="h-4 w-4" />} title="Tarefas">
-              {data.tasksCompleted > 0 && (
-                <StatTile icon={<CheckCircle2 className="h-4 w-4" />} label="Tarefas concluídas" value={data.tasksCompleted} accent />
-              )}
-              {data.tasksCreated > 0 && (
-                <StatTile icon={<ListPlus className="h-4 w-4" />} label="Tarefas novas" value={data.tasksCreated} />
-              )}
-            </Section>
-          )}
-
-          {/* Destaques / Highlights */}
+          {/* Destaques */}
           {data.highlights.length > 0 && (
-            <div>
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                <Star className="h-4 w-4" /> Destaques
+            <section>
+              <h2 className="mb-4 flex items-center gap-2">
+                <Star className="h-4 w-4 text-star" aria-hidden="true" />
+                <span className="text-sm font-semibold uppercase tracking-[0.14em]">Destaques</span>
+                <span className="h-px flex-1 bg-border" />
               </h2>
-              <div className="space-y-1.5">
+              <ol className="space-y-px">
                 {data.highlights.map((h, i) => (
-                  <div key={i} className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
-                    <Star className="h-3.5 w-3.5 shrink-0 text-star" />
+                  <li
+                    key={i}
+                    className="flex items-baseline gap-4 border-t border-border/70 py-2.5 text-sm"
+                  >
+                    <span className="w-6 shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
                     <span className="flex-1 font-medium">{h.title}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">{formatDate(h.date)}</span>
-                  </div>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {formatDate(h.date)}
+                    </span>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ol>
+            </section>
           )}
         </div>
       )}
+
+      {/* Escolha dos indicadores. Cada clique já grava — não há o que perder ao
+          fechar, então o diálogo não precisa de guarda de alterações (§UI). */}
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Indicadores</DialogTitle>
+            <DialogDescription>
+              Desmarque o que não quer ver. A escolha vale pra tela e pro PDF, e
+              acompanha o arquivo.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {WRAPPED_GROUPS.map((g) => {
+              const items = WRAPPED_INDICATORS.filter((i) => i.group === g.id);
+              if (items.length === 0) return null;
+              return (
+                <div key={g.id}>
+                  <div className="mb-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+                    {g.label}
+                  </div>
+                  <ul className="space-y-0.5">
+                    {items.map((i) => (
+                      <li key={i.id}>
+                        <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[hsl(var(--primary))]"
+                            checked={!vis.isHidden(i.id)}
+                            onChange={() => vis.toggle(i.id)}
+                          />
+                          <span>{i.label}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <Button variant="outline" size="sm" onClick={vis.showAll} disabled={vis.hiddenCount === 0}>
+              Mostrar todos
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
