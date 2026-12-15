@@ -4,7 +4,7 @@ import { Pencil, PlusSquare, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { TRACK_KIND_LABEL } from "../stages";
+import { STAGES, TRACK_KINDS, TRACK_KIND_LABEL } from "../stages";
 import { daysInStage } from "../api";
 import { StageBadge } from "../components/StageBadge";
 import { trackDisplayName, type TrackWithProject } from "../types";
@@ -16,6 +16,7 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 const RELEASED_STAGES = ["Lançamento", "Pós-lançamento"] as const;
@@ -41,6 +42,8 @@ type MusicCol = {
   tdClassName: (t: TrackWithProject) => string;
   resizable?: boolean;
   cell: (t: TrackWithProject, onEdit: (t: TrackWithProject) => void, navigate: ReturnType<typeof useNavigate>) => ReactNode;
+  /** Edição inline por clique duplo. Ausente = coluna só de leitura. */
+  edit?: InlineEditor<TrackWithProject>;
 };
 
 export function ListView({
@@ -48,11 +51,17 @@ export function ListView({
   onEdit,
   onDelete,
   onBulkDelete,
+  onInlineSave,
   density = "full",
 }: {
   tracks: TrackWithProject[];
   onEdit: (t: TrackWithProject) => void;
   onDelete: (t: TrackWithProject) => void;
+  /**
+   * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
+   * tabela só de leitura.
+   */
+  onInlineSave?: (t: TrackWithProject, patch: Record<string, unknown>) => Promise<void>;
   /** Exclui várias de uma vez — confirma uma única vez e apaga o lote. */
   onBulkDelete: (ts: TrackWithProject[]) => void | Promise<void>;
   density?: ListDensity;
@@ -126,6 +135,13 @@ export function ListView({
       tdClassName: () => "px-3 py-2 text-muted-foreground",
       resizable: true,
       cell: (t) => TRACK_KIND_LABEL[t.kind],
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Tipo",
+        options: TRACK_KINDS.map((v) => ({ value: v, label: TRACK_KIND_LABEL[v] })),
+        get: (t) => t.kind,
+        save: (t, v) => onInlineSave(t, { kind: v }),
+      },
     },
     stage: {
       id: "stage",
@@ -134,6 +150,16 @@ export function ListView({
       thClassName: "px-3 py-2 text-left",
       tdClassName: () => "px-3 py-2",
       resizable: true,
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Stage",
+        options: STAGES.map((v) => ({ value: v, label: v })),
+        get: (t) => t.current_stage,
+        // current_stage NÃO vai por UPDATE direto: quem move uma track de stage
+        // é moveTrackToStage, que fecha o período anterior no stage_history e
+        // sincroniza a tarefa. A página resolve isso.
+        save: (t, v) => onInlineSave(t, { current_stage: v }),
+      },
       cell: (t) => (
         <div className="flex items-center gap-1.5">
           <StageBadge stage={t.current_stage} standby={t.standby} />
@@ -213,6 +239,7 @@ export function ListView({
   );
   const colMenu = useColumnMenu({ vis, onResetWidths: cols.resetAll });
   const shownOrder = vis.filterVisible(oc.order);
+  const ie = useInlineEdit<TrackWithProject>((t) => t.id);
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
@@ -316,9 +343,9 @@ export function ListView({
             <tr
               key={t.id}
               className="cursor-pointer border-b last:border-0 hover:bg-accent/40"
-              onClick={() => onEdit(t)}
+              onDoubleClick={() => onEdit(t)}
               onContextMenu={(e) => rowMenu.openFor(e, t)}
-              title="Clique pra editar · botão direito pra mais opções"
+              title="Clique duplo pra editar · botão direito pra mais opções"
             >
               <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <input
@@ -332,8 +359,10 @@ export function ListView({
               {shownOrder.map((id) => {
                 const c = colDefs[id];
                 return (
-                  <td key={id} className={c.tdClassName(t)}>
-                    {c.cell(t, onEdit, navigate)}
+                  <td key={id} className={c.tdClassName(t)} {...ie.cellProps(t, id, c.edit)}>
+                    {c.edit && ie.isEditing(t, id)
+                      ? ie.field(t, c.edit)
+                      : c.cell(t, onEdit, navigate)}
                   </td>
                 );
               })}
@@ -343,6 +372,7 @@ export function ListView({
       </table>
       {colMenu.element}
       {rowMenu.element}
+      {ie.element}
     </div>
     </div>
     </PendingTasksProvider>

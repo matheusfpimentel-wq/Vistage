@@ -21,7 +21,7 @@ import {
 import { toast } from "@/components/ui/toaster";
 import { useNewItemShortcut } from "@/lib/shortcuts";
 import { STAGES, TRACK_KINDS, TRACK_KIND_LABEL, type Stage, type TrackKind } from "./stages";
-import { deleteTrack, getTrack, listProjects, listTracks, moveTrackToStage, setTrackStandby } from "./api";
+import { deleteTrack, getTrack, listProjects, listTracks, moveTrackToStage, setTrackStandby, updateTrack } from "./api";
 import type { Track, TrackWithProject } from "./types";
 import { TrackForm } from "./forms/TrackForm";
 import { ProjectForm } from "./forms/ProjectForm";
@@ -263,6 +263,17 @@ export function MusicPage() {
             onEdit={openEdit}
             onDelete={handleDelete}
             onBulkDelete={handleBulkDelete}
+            onInlineSave={async (track, patch) => {
+              // Stage tem caminho próprio: moveTrackToStage fecha o período
+              // anterior no stage_history e sincroniza a tarefa vinculada.
+              // Um UPDATE direto em current_stage deixaria o histórico mentindo.
+              if (typeof patch.current_stage === "string") {
+                await moveTrackToStage(track, patch.current_stage as Stage);
+              } else {
+                await updateTrack({ id: track.id, ...patch });
+              }
+              await refresh();
+            }}
             density={density}
           />
         </TabsContent>

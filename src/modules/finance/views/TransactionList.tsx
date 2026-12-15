@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EMPTY_VALUE, formatCurrency, formatDate, formatMoney } from "@/lib/format";
-import type { FinanceTransactionWithCategory } from "../types";
+import { TRANSACTION_STATUSES, type FinanceTransactionWithCategory } from "../types";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { useTableSort } from "@/lib/useTableSort";
@@ -13,11 +13,20 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 
 type Props = {
   transactions: FinanceTransactionWithCategory[];
   onEdit: (t: FinanceTransactionWithCategory) => void;
   onDelete: (t: FinanceTransactionWithCategory) => void;
+  /**
+   * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
+   * tabela só de leitura.
+   */
+  onInlineSave?: (
+    t: FinanceTransactionWithCategory,
+    patch: Record<string, unknown>
+  ) => Promise<void>;
 };
 
 const COL_COUNT = 7;
@@ -36,9 +45,11 @@ type TxCol = {
   thClassName: string;
   tdClassName?: string;
   cell: (t: FinanceTransactionWithCategory, onEdit: Props["onEdit"], onDelete: Props["onDelete"]) => ReactNode;
+  /** Edição inline por clique duplo. Ausente = coluna só de leitura. */
+  edit?: InlineEditor<FinanceTransactionWithCategory>;
 };
 
-export function TransactionList({ transactions, onEdit, onDelete }: Props) {
+export function TransactionList({ transactions, onEdit, onDelete, onInlineSave }: Props) {
   const { sorted, sortKey, sortDir, handleSort } = useTableSort(transactions);
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -66,6 +77,12 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
       thClassName: "px-3 py-2 text-left hover:text-foreground",
       tdClassName: "px-3 py-2 whitespace-nowrap tabular-nums",
       cell: (t) => formatDate(t.date, "dd/MM/yyyy"),
+      edit: onInlineSave && {
+        kind: "date",
+        label: "Data",
+        get: (t) => t.date,
+        save: (t, raw) => onInlineSave(t, { date: raw.trim() || t.date }),
+      },
     },
     description: {
       id: "description",
@@ -116,6 +133,12 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           </>
         );
       },
+      edit: onInlineSave && {
+        kind: "text",
+        label: "Descrição",
+        get: (t) => t.description ?? "",
+        save: (t, raw) => onInlineSave(t, { description: raw.trim() || null }),
+      },
     },
     status: {
       id: "status",
@@ -129,6 +152,13 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
           {t.status}
         </Badge>
       ),
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Status",
+        options: TRANSACTION_STATUSES.map((v) => ({ value: v, label: v })),
+        get: (t) => t.status,
+        save: (t, v) => onInlineSave(t, { status: v }),
+      },
     },
     amount: {
       id: "amount",
@@ -150,6 +180,21 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
             )}
           </span>
         );
+      },
+      edit: onInlineSave && {
+        kind: "number",
+        label: "Valor",
+        // Guarda o valor SEM sinal: quem dá o sinal é o tipo (receita/despesa).
+        // Em outra moeda o valor em reais é derivado do original pela cotação —
+        // editar só o convertido deixaria os dois divergentes.
+        get: (t) => t.amount.toString(),
+        save: (t, raw) => {
+          if (t.currency && t.currency !== "BRL") {
+            throw new Error("lançamento em outra moeda; edite pelo formulário");
+          }
+          const n = parseDecimalBR(raw);
+          return onInlineSave(t, { amount: n == null ? t.amount : Math.abs(n) });
+        },
       },
     },
     category: {
@@ -200,6 +245,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
   );
   const colMenu = useColumnMenu({ vis });
   const shownOrder = vis.filterVisible(oc.order);
+  const ie = useInlineEdit<FinanceTransactionWithCategory>((t) => t.id);
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
@@ -297,15 +343,17 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
                 data-index={vi.index}
                 ref={rowVirtualizer.measureElement}
                 className="cursor-pointer border-t transition-colors hover:bg-muted/40"
-                onClick={() => onEdit(t)}
+                onDoubleClick={() => onEdit(t)}
                 onContextMenu={(e) => rowMenu.openFor(e, t)}
-                title="Clique pra editar · botão direito pra mais opções"
+                title="Clique duplo pra editar · botão direito pra mais opções"
               >
                 {shownOrder.map((id) => {
                   const c = colDefs[id];
                   return (
-                    <td key={id} className={c.tdClassName}>
-                      {c.cell(t, onEdit, onDelete)}
+                    <td key={id} className={c.tdClassName} {...ie.cellProps(t, id, c.edit)}>
+                      {c.edit && ie.isEditing(t, id)
+                        ? ie.field(t, c.edit)
+                        : c.cell(t, onEdit, onDelete)}
                     </td>
                   );
                 })}
@@ -321,6 +369,7 @@ export function TransactionList({ transactions, onEdit, onDelete }: Props) {
       </table>
       {colMenu.element}
       {rowMenu.element}
+      {ie.element}
     </div>
   );
 }

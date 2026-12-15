@@ -361,6 +361,13 @@ export function GigsPage() {
               onDelete={handleDelete}
               onShowSheet={setShowSheetGig}
               onCreate={openCreate}
+              onInlineSave={async (gig, patch) => {
+                // Passa pelo updateGig, não por um UPDATE cru: é ele que roda os
+                // efeitos de transição de status (debrief pendente, tarefa de
+                // preparação, Todoist/Google Agenda).
+                await updateGig({ id: gig.id, ...patch });
+                await refresh();
+              }}
               density={density}
             />
           )}

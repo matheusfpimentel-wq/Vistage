@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { cn } from "@/lib/utils";
 import { INTERACTIVE_ROW_CLASS, interactiveRowProps } from "@/lib/interactiveRow";
 import { StatusBadge } from "../components/StatusBadge";
-import { averageRating, type Gig } from "../types";
+import { averageRating, GIG_STATUSES, type Gig } from "../types";
 import { gigDisplayName } from "../displayName";
 import { parsePrepState, prepProgress } from "../prep";
 import { EMPTY_VALUE, formatCurrency, formatDate, formatRating, todayISO } from "@/lib/format";
@@ -17,6 +17,7 @@ import { OrderableHeader, SortableTh, SortLabel, useOrderableColumns } from "@/l
 import { useColumnVisibility } from "@/lib/columnVisibility";
 import { useColumnMenu } from "@/lib/columnMenu";
 import { useRowMenu } from "@/lib/rowMenu";
+import { parseDecimalBR, useInlineEdit, type InlineEditor } from "@/lib/inlineEdit";
 import type { ListDensity } from "@/components/shared/ListDensityToggle";
 
 type Props = {
@@ -26,6 +27,11 @@ type Props = {
   onDebrief: (gig: Gig) => void;
   onDelete: (gig: Gig) => void;
   onShowSheet: (gig: Gig) => void;
+  /**
+   * Grava um campo editado direto na célula (clique duplo). Omita pra deixar a
+   * tabela só de leitura: sem isso nenhuma coluna oferece edição inline.
+   */
+  onInlineSave?: (gig: Gig, patch: Record<string, unknown>) => Promise<void>;
   /** Cria uma nova GIG — CTA no estado vazio. */
   onCreate?: () => void;
   density?: ListDensity;
@@ -101,9 +107,11 @@ type GigCol = {
   /** se a coluna tem alça de redimensionamento (último th não tem). */
   resizable?: boolean;
   cell: (g: Gig) => ReactNode;
+  /** Edição inline por clique duplo. Ausente = coluna só de leitura. */
+  edit?: InlineEditor<Gig>;
 };
 
-export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowSheet, onCreate, density = "full" }: Props) {
+export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowSheet, onCreate, onInlineSave, density = "full" }: Props) {
   const compact = density === "compact";
   const rows: GigRow[] = useMemo(
     () =>
@@ -136,6 +144,12 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
       tdClassName: "px-3 py-2 whitespace-nowrap tabular-nums",
       resizable: true,
       cell: (g) => <UrgencyMark level={gigEventLevel(g)} label={formatDate(g.date)} />,
+      edit: onInlineSave && {
+        kind: "date",
+        label: "Data",
+        get: (g) => g.date ?? "",
+        save: (g, raw) => onInlineSave(g, { date: raw.trim() || null }),
+      },
     },
     name: {
       id: "name",
@@ -167,6 +181,15 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
           </div>
         </>
       ),
+      // Edita o NOME DO EVENTO, não o nome exibido: o exibido cai no venue
+      // quando o evento não tem nome, e salvar isso gravaria o venue como
+      // nome do evento.
+      edit: onInlineSave && {
+        kind: "text",
+        label: "Evento",
+        get: (g) => g.event_name ?? "",
+        save: (g, raw) => onInlineSave(g, { event_name: raw.trim() || null }),
+      },
     },
     contractor: {
       id: "contractor",
@@ -194,6 +217,13 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
           <StatusBadge status={g.status} />
         </div>
       ),
+      edit: onInlineSave && {
+        kind: "select",
+        label: "Status",
+        options: GIG_STATUSES.map((v) => ({ value: v, label: v })),
+        get: (g) => g.status,
+        save: (g, v) => onInlineSave(g, { status: v }),
+      },
     },
     cache: {
       id: "cache",
@@ -203,6 +233,12 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
       tdClassName: "px-3 py-2 text-right tabular-nums",
       resizable: true,
       cell: (g) => formatCurrency(g.cache_amount),
+      edit: onInlineSave && {
+        kind: "number",
+        label: "Cachê",
+        get: (g) => g.cache_amount?.toString() ?? "",
+        save: (g, raw) => onInlineSave(g, { cache_amount: parseDecimalBR(raw) ?? null }),
+      },
     },
     rating: {
       id: "rating",
@@ -283,6 +319,7 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
   // UMA lista alimenta <colgroup>, cabeçalho e corpo — filtrar aqui é o que
   // impede os três de dessincronizarem ao ocultar uma coluna.
   const shownOrder = vis.filterVisible(oc.order);
+  const ie = useInlineEdit<Gig>((g) => g.id);
 
   // Card montado a partir das PRÓPRIAS colunas da tabela: mesmos rótulos,
   // mesmos renderizadores. Coluna nova aparece no card sozinha.
@@ -480,15 +517,15 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
               <tr
                 key={g.id}
                 className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", INTERACTIVE_ROW_CLASS)}
-                {...interactiveRowProps(() => onEdit(g))}
+                {...interactiveRowProps(() => onEdit(g), "double")}
                 onContextMenu={(e) => rowMenu.openFor(e, g)}
-                title="Clique pra editar · botão direito pra mais opções"
+                title="Clique duplo pra editar · botão direito pra mais opções"
               >
                 {shownOrder.map((id) => {
                   const c = colDefs[id];
                   return (
-                    <td key={id} className={c.tdClassName}>
-                      {c.cell(g)}
+                    <td key={id} className={c.tdClassName} {...ie.cellProps(g, id, c.edit)}>
+                      {c.edit && ie.isEditing(g, id) ? ie.field(g, c.edit) : c.cell(g)}
                     </td>
                   );
                 })}
@@ -498,6 +535,7 @@ export function ListView({ gigs, onEdit, onPrep, onDebrief, onDelete, onShowShee
         </table>
         {colMenu.element}
         {rowMenu.element}
+        {ie.element}
       </div>
     </>
   );

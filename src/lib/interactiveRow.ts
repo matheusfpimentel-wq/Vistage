@@ -17,14 +17,24 @@ export const INTERACTIVE_ROW_CLASS =
  * Enter/Espaço deles dispare a abertura da linha, e eles devem chamar
  * `stopPropagation` no próprio onClick pra não abrir o item ao clicar.
  */
-export function interactiveRowProps(onActivate: () => void): {
+export function interactiveRowProps(
+  onActivate: () => void,
+  /**
+   * `"double"` troca o clique simples pelo DUPLO. Usado nas tabelas com edição
+   * inline: lá o clique duplo numa célula editável edita ali mesmo, e o simples
+   * abrindo o formulário impedia o segundo clique de chegar. O teclado continua
+   * valendo igual nos dois casos — é o que mantém a linha operável sem mouse.
+   */
+  trigger: "single" | "double" = "single"
+): {
   tabIndex: 0;
-  onClick: () => void;
+  onClick?: () => void;
+  onDoubleClick?: () => void;
   onKeyDown: (e: KeyboardEvent) => void;
 } {
   return {
     tabIndex: 0,
-    onClick: onActivate,
+    ...(trigger === "double" ? { onDoubleClick: onActivate } : { onClick: onActivate }),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.target !== e.currentTarget) return; // foco num controle interno
       if (e.key === "Enter" || e.key === " ") {

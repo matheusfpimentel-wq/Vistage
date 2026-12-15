@@ -132,6 +132,48 @@ A ordem do topo de módulo é regra, não gosto, e mora num lugar só:
 
 ---
 
+## 11. Tabelas: clique, clique duplo e botão direito
+
+As quatro tabelas de linha (GIGs, Músicas, Festas, Financeiro) usam o MESMO
+contrato de interação. Tabela nova segue este, não inventa outro.
+
+```
+clique simples   → seleciona/não faz nada (NÃO abre o formulário)
+clique duplo     → edita a célula ali mesmo; célula só-leitura abre o formulário
+botão direito    → na LINHA: Editar · Exibir card · Excluir
+                   no CABEÇALHO: Ver (quais colunas) · Ocultar · Redefinir larguras
+Enter/Espaço     → abre o formulário na linha focada (teclado)
+```
+
+- **O clique simples não abre mais o formulário.** Ele brigava com o clique
+  duplo: o formulário abria antes do segundo clique chegar, e edição inline
+  ficava impossível. Use `interactiveRowProps(fn, "double")`
+  (`src/lib/interactiveRow.ts`) — ele troca o clique pelo duplo e **mantém o
+  teclado**, que é o que deixa a linha operável sem mouse (WCAG 2.1.1).
+- **Nunca o menu nativo do WebView.** Todo `onContextMenu` passa por
+  `useContextMenu` (`src/components/ui/context-menu.tsx`), que chama
+  `preventDefault`. Sem isso aparecem "Salvar como", "Compartilhar" e
+  "Inspecionar" — opções do navegador embutido, sem relação com o Vistage.
+- **Coluna de lista vira dropdown, não campo de texto.** Enum editado como
+  texto livre aceita um status que não existe. `InlineEditor` com
+  `kind: "select"` (`src/lib/inlineEdit.tsx`) e a lista sai num pop-up, não
+  dentro da célula: seis opções empilhadas na célula esticariam a linha e
+  empurrariam a tabela a cada edição.
+- **Coluna derivada ou FK é só-leitura inline.** Contratante (FK pra contato),
+  Projeto, médias e somas não ganham editor: escrevê-los por texto livre seria
+  frágil ou mentiria sobre a origem do número. A edição deles fica no
+  formulário.
+- **Quem grava é a PÁGINA, não a tabela.** O `save` do editor chama a API do
+  módulo (`updateGig`, `moveTrackToStage`, `updateTransaction`), que é onde
+  moram os efeitos colaterais — transição de status, histórico de stage,
+  espelhamento no Financeiro. UPDATE cru pela tabela pula tudo isso.
+- **Card de leitura sai das próprias colunas.** "Exibir card" monta os campos a
+  partir de `header` + `cell` da tabela (`src/lib/rowMenu.tsx`). Coluna nova
+  aparece no card sozinha; visualizador escrito à mão por módulo vira dois
+  lugares pra esquecer de atualizar.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes

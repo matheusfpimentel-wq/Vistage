@@ -20,7 +20,7 @@ import { toast } from "@/components/ui/toaster";
 import { confirmDialog } from "@/components/ui/confirm";
 import { useNewItemShortcut } from "@/lib/shortcuts";
 import { PARTY_STATUSES, type PartyDeserialized, type PartyStatus } from "./types";
-import { deleteParty, listParties } from "./api";
+import { deleteParty, listParties, updateParty } from "./api";
 import { PartyForm } from "./forms/PartyForm";
 import { PartyList } from "./views/PartyList";
 import { PartyCards } from "./views/PartyCards";
@@ -174,6 +174,10 @@ export function PartiesPage() {
               parties={filtered}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onInlineSave={async (party, patch) => {
+                await updateParty({ id: party.id, ...patch });
+                await refresh();
+              }}
               density={density}
             />
           </TabsContent>

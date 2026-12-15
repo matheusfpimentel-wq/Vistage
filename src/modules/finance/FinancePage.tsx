@@ -27,6 +27,7 @@ import {
   deleteTransaction,
   listCategories,
   listTransactions,
+  updateTransaction,
   type TransactionFilters,
 } from "./api";
 import {
@@ -377,6 +378,12 @@ export function FinancePage() {
               transactions={transactions}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onInlineSave={async (tx, patch) => {
+                // updateTransaction é quem conhece os lançamentos espelhados
+                // (gig_sync/class_sync) e protege os campos que vêm da origem.
+                await updateTransaction({ id: tx.id, ...patch });
+                await refresh();
+              }}
             />
           )}
         </TabsContent>
