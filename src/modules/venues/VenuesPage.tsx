@@ -1,16 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { EMPTY_VALUE } from "@/lib/format";
 import { useSearchParams } from "react-router-dom";
-import { Building2, LayoutGrid, List, Loader2, Map, Pencil, Plus, Trash2 } from "lucide-react";
+import { Building2, LayoutGrid, List, Loader2, Map, Plus } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 
 const VenueMap = lazy(() =>
   import("./VenueMap").then((m) => ({ default: m.VenueMap }))
 );
-import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -39,8 +36,7 @@ import {
   type VenueGroupBy,
 } from "./types";
 import { VenueCardsView, venueDisplayOrder } from "./views/VenueCardsView";
-import { VenuePriorityBadge } from "./components/VenueStar";
-import { SortableHeader, useTableSort } from "@/lib/useTableSort";
+import { VenueList } from "./views/VenueList";
 import { useNewItemShortcut } from "@/lib/shortcuts";
 import { useModuleView } from "@/lib/moduleView";
 import { persistDocSetting } from "@/lib/docSettings";
@@ -181,8 +177,6 @@ export function VenuesPage() {
     });
     setSearchParams({}, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const { sorted: sortedVenues, sortKey, sortDir, handleSort } = useTableSort(venues);
 
   async function cyclePriority(v: Venue) {
     const priorities: Array<Venue["priority"]> = [null, "Alta", "Média", "Baixa"];
@@ -467,89 +461,29 @@ export function VenuesPage() {
           />
         </PendingTasksProvider>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <SortableHeader<Venue> col="priority" label="Prioridade" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="name" label="Nome" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="venue_type" label="Tipo" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="city" label="Cidade" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <SortableHeader<Venue> col="capacity" label="Capacidade" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-right" />
-                <SortableHeader<Venue> col="owner_name" label="Dono" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="px-3 py-2 text-left" />
-                <th className="px-3 py-2 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedVenues.map((v) => (
-                <tr
-                  key={v.id}
-                  className="cursor-pointer border-t transition-colors hover:bg-muted/40"
-                  onClick={() => openDetail(v)}
-                >
-                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => void cyclePriority(v)}
-                      title="Clique para mudar prioridade"
-                    >
-                      {v.priority ? (
-                        <VenuePriorityBadge priority={v.priority} />
-                      ) : (
-                        <span className="text-xs text-muted-foreground/40 hover:text-muted-foreground transition">+ prioridade</span>
-                      )}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2 font-medium">
-                    {v.name}
-                    {v.founded_year && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        desde {v.founded_year}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">{v.venue_type ?? EMPTY_VALUE}</td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {[v.city, v.state].filter(Boolean).join(" / ") || EMPTY_VALUE}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {v.capacity ? (
-                      <Badge variant="outline">{v.capacity}</Badge>
-                    ) : (
-                      EMPTY_VALUE
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {v.owner_name ?? EMPTY_VALUE}
-                  </td>
-                  <td
-                    className="px-3 py-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex justify-end gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => openEdit(v)}
-                        aria-label="Editar"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleDelete(v)}
-                        aria-label="Excluir"
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PendingTasksProvider entityType="venue">
+          <VenueList
+            venues={cardVenues}
+            onOpenDetail={openDetail}
+            onEdit={openEdit}
+            onDelete={(v) => void handleDelete(v)}
+            onCyclePriority={(v) => void cyclePriority(v)}
+            onInlineSave={async (venue, patch) => {
+              // updateVenue é quem propaga nome/cidade/endereço pras GIGs
+              // vinculadas; UPDATE cru deixaria a GIG com o nome velho.
+              await updateVenue({ id: venue.id, ...patch });
+              await refresh();
+            }}
+            onReorder={async (ids) => {
+              try {
+                await reorderVenues(ids);
+              } catch (e) {
+                toast.error(`Erro ao salvar a ordem: ${String(e)}`);
+              }
+              await refresh();
+            }}
+          />
+        </PendingTasksProvider>
       )}
 
       <VenueForm
