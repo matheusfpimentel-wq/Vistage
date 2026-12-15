@@ -252,7 +252,11 @@ export function SidebarRail({
             // ícone magnificado aparecia cortado pela seta.
             className={cn(
               "pointer-events-auto relative z-20 flex items-center gap-2",
-              H ? "flex-row px-3" : "flex-col py-3",
+              // Só no dock: sobra no FIM maior que no começo, pra o último
+              // ícone passar da borda ao rolar em vez de encostar nela — e
+              // magnificado ele ocupa 1,55× do próprio tamanho. A coluna segue
+              // simétrica, senão o `my-auto` deixaria os ícones fora do centro.
+              H ? "flex-row pl-3 pr-10" : "flex-col py-3",
               !scrollable && (H ? "mx-auto" : "my-auto")
             )}
             onMouseMove={(e) => {
@@ -299,7 +303,7 @@ export function SidebarRail({
                         to={item.to}
                         end={item.end}
                         onClick={onNavigate}
-                        className="group relative inline-flex h-11 w-11 items-center justify-center rounded-2xl"
+                        className="group relative inline-flex h-11 w-11 items-center justify-center rounded-full"
                       >
                         {({ isActive }) => (
                           <>
@@ -369,7 +373,7 @@ export function SidebarRail({
                 type="button"
                 onClick={() => setSidebarLayout("classic")}
                 aria-label="Expandir menu (mostrar nomes)"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-muted-foreground shadow-sm backdrop-blur-md transition-transform duration-150 ease-out hover:scale-110 hover:text-foreground dark:bg-white/[0.06]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-muted-foreground shadow-sm backdrop-blur-md transition-transform duration-150 ease-out hover:scale-110 hover:text-foreground dark:bg-white/[0.06]"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
