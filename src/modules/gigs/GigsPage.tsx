@@ -44,6 +44,9 @@ type StatusFilter = GigStatus | "Todas";
 
 export function GigsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
   const [gigs, setGigs] = useState<Gig[]>([]);
   const [filters, setFilters] = useState<{ status: StatusFilter; search: string; eventCategory: string; recurringEventName: string; specialOnly: boolean }>(
     { status: "Todas", search: "", eventCategory: "all", recurringEventName: "all", specialOnly: false }
@@ -121,6 +124,7 @@ export function GigsPage() {
   useEffect(() => {
     // ?new=1 (vindo de um alerta "Nenhuma GIG à frente") → abre formulário em branco.
     if (searchParams.get("new")) {
+      setNewDate(searchParams.get("data"));
       openCreate();
       setSearchParams({}, { replace: true });
       return;
@@ -389,6 +393,7 @@ export function GigsPage() {
         onSaved={handleSaved}
         onDebrief={editing ? () => openDebrief(editing) : undefined}
         initialTab={formInitialTab}
+        defaultDate={newDate}
       />
 
       {debriefGig && (

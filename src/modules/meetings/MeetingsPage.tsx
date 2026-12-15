@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   CalendarClock,
   ListTodo,
@@ -56,6 +57,19 @@ export function MeetingsPage() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [statusFilter, setStatusFilter] = useState<MeetingStatus | "Todas">("Todas");
   const [formOpen, setFormOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
+
+  // ?new=1[&data=AAAA-MM-DD] — o calendário cria reunião por aqui.
+  useEffect(() => {
+    if (!searchParams.get("new")) return;
+    setNewDate(searchParams.get("data"));
+    setEditing(null);
+    setFormOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState<Meeting | null>(null);
   const [followUpFor, setFollowUpFor] = useState<Meeting | null>(null);
 
@@ -226,6 +240,7 @@ export function MeetingsPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         meeting={editing}
+        defaultDate={newDate}
         onSaved={refresh}
       />
 

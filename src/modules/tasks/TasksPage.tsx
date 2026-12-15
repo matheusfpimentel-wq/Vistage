@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { confirmDialog } from "@/components/ui/confirm";
 import {
   Select,
@@ -86,6 +87,19 @@ export function TasksPage() {
 
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
+
+  // ?new=1[&data=AAAA-MM-DD] — o calendário cria tarefa por aqui.
+  useEffect(() => {
+    if (!searchParams.get("new")) return;
+    setNewDate(searchParams.get("data"));
+    setEditing(null);
+    setFormOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   const [editing, setEditing] = useState<Task | null>(null);
 
   const queryFilters: TaskFilters = useMemo(
@@ -384,6 +398,7 @@ export function TasksPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         task={editing}
+        defaults={newDate ? { due_date: newDate } : undefined}
         onSaved={() => void refresh()}
       />
     </div>

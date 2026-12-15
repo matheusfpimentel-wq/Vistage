@@ -104,6 +104,12 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   party?: PartyDeserialized | null;
+  /**
+   * Data já escolhida ao abrir em modo CRIAR — vem do calendário, onde o item
+   * nasce do dia em que se clicou. Ignorada ao editar: ali a data é a que está
+   * gravada.
+   */
+  defaultDate?: string | null;
   onSaved: () => void;
 };
 
@@ -195,7 +201,7 @@ const PRODUCTION_ROLES = [
 // Candidato local (festa nova, ainda sem id): só venue_id + nome para exibir.
 type LocalCandidate = { venue_id: number; venue_name: string };
 
-export function PartyForm({ open, onOpenChange, party, onSaved }: Props) {
+export function PartyForm({ open, onOpenChange, party, onSaved, defaultDate }: Props) {
   const [state, setState] = useState<FormState>(EMPTY);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [quickContactOpen, setQuickContactOpen] = useState(false);
@@ -326,7 +332,7 @@ export function PartyForm({ open, onOpenChange, party, onSaved }: Props) {
           .catch((e) => toast.error(`Não consegui migrar a receita de bar: ${String(e)}`));
       }
     } else {
-      setState(EMPTY);
+      setState(defaultDate ? { ...EMPTY, date: defaultDate } : EMPTY);
       setCandidates([]);
       setStages([]);
       setBudgetItems([]);

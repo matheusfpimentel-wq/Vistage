@@ -36,6 +36,12 @@ type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   meeting?: Meeting | null;
+  /**
+   * Data já escolhida ao abrir em modo CRIAR — vem do calendário, onde o item
+   * nasce do dia em que se clicou. Ignorada ao editar: ali a data é a que está
+   * gravada.
+   */
+  defaultDate?: string | null;
   onSaved: () => void;
 };
 
@@ -47,7 +53,7 @@ function splitOutcomes(text: string | null): string[] {
     .filter((l) => l.length > 0);
 }
 
-export function MeetingForm({ open, onOpenChange, meeting, onSaved }: Props) {
+export function MeetingForm({ open, onOpenChange, meeting, onSaved, defaultDate }: Props) {
   const isEdit = !!meeting;
 
   const [title, setTitle] = useState("");
@@ -81,7 +87,7 @@ export function MeetingForm({ open, onOpenChange, meeting, onSaved }: Props) {
       setStatus(meeting.status);
     } else if (open && !meeting) {
       setTitle("");
-      setDate("");
+      setDate(defaultDate ?? "");
       setTime("");
       setLocation("");
       setParticipants([]);
@@ -96,7 +102,7 @@ export function MeetingForm({ open, onOpenChange, meeting, onSaved }: Props) {
       setOutcomeDraft("");
       setDirty(false);
     }
-  }, [open, meeting]);
+  }, [open, meeting, defaultDate]);
 
   useEffect(() => {
     void listContacts().then((cs) =>

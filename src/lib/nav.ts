@@ -1,5 +1,6 @@
 import {
   Building2,
+  CalendarDays,
   CalendarRange,
   CheckSquare,
   Film,
@@ -56,6 +57,10 @@ export type NavItem = {
 
 export const DEFAULT_NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, fixed: true },
+  // Logo abaixo do Dashboard e FIXO, fora dos grupos: a agenda atravessa todos
+  // os módulos, então pendurá-la em "Criação" ou "Produtividade" seria escolher
+  // um dono pra uma coisa que não tem.
+  { to: "/calendario", label: "Calendário", icon: CalendarDays, fixed: true },
 
   { to: "/gigs", label: "GIGs", icon: CalendarRange, group: "Criação" },
   { to: "/festas", label: "Produção de Festas", icon: PartyPopper, group: "Criação" },

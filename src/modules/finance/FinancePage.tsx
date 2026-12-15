@@ -218,6 +218,9 @@ export function FinancePage() {
   const monthBalance = monthIncome - monthExpense;
 
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
   const [tab, setTab] = useModuleView<string>("finance", "transactions");
 
   // Deep-link da busca global: ?tab=<aba> cai na aba pedida. Grava na
@@ -229,6 +232,20 @@ export function FinancePage() {
     setTab(wanted);
     const next = new URLSearchParams(searchParams);
     next.delete("tab");
+    setSearchParams(next, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?new=1[&data=AAAA-MM-DD][&tipo=expense] — o calendário lança por aqui.
+  useEffect(() => {
+    if (!searchParams.get("new")) return;
+    setNewDate(searchParams.get("data"));
+    setDefaultKind(searchParams.get("tipo") === "expense" ? "expense" : "income");
+    setEditing(null);
+    setFormOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("new");
+    next.delete("data");
+    next.delete("tipo");
     setSearchParams(next, { replace: true });
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -406,6 +423,7 @@ export function FinancePage() {
         onOpenChange={setFormOpen}
         transaction={editing}
         defaultKind={defaultKind}
+        defaultDate={newDate}
         onSaved={refresh}
       />
 

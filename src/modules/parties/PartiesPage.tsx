@@ -39,6 +39,9 @@ export function PartiesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PartyDeserialized | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  // Data vinda do calendário (?data=AAAA-MM-DD): pré-preenche o formulário
+  // de criação. Fica em estado porque o parâmetro é limpo logo em seguida.
+  const [newDate, setNewDate] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -71,6 +74,7 @@ export function PartiesPage() {
   // edita a festa que gerou o alerta (resolve da lista já carregada).
   useEffect(() => {
     if (searchParams.get("new")) {
+      setNewDate(searchParams.get("data"));
       openCreate();
       setSearchParams({}, { replace: true });
       return;
@@ -188,6 +192,7 @@ export function PartiesPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         party={editing}
+        defaultDate={newDate}
         onSaved={() => void refresh()}
       />
     </div>
