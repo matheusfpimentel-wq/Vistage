@@ -28,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, formatAxisMoney } from "@/lib/format";
 import { loadFinanceInsights, type FinanceInsights } from "../api";
 import { format, parse } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -160,7 +160,7 @@ export function FinanceDashboard({ refreshKey, period: periodProp }: Props) {
               <YAxis
                 stroke="hsl(var(--muted-foreground))"
                 fontSize={12}
-                tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v.toString())}
+                tickFormatter={(v: number) => formatAxisMoney(v, false)}
               />
               <Tooltip
                 contentStyle={{

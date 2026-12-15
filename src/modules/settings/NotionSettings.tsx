@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ExternalLink, Loader2, Pencil, RefreshCw, Unplug } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, Loader2, Pencil, RefreshCw, Unplug } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -34,6 +34,7 @@ import {
   syncNotesNotion,
   syncNotion,
   validateNotionToken,
+  type NotionSyncResult,
 } from "@/lib/notion";
 
 /** Integração Notion (1 via): empurra as ideias pra um database criado lá. */
@@ -50,6 +51,8 @@ export function NotionSettings() {
   const [connecting, setConnecting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  /** Motivos das falhas da última sync, agrupados: [motivo, quantas]. */
+  const [failures, setFailures] = useState<[string, number][]>([]);
   // Notas (database própria, separada das ideias)
   const [notesDbId, setNotesDbId] = useState<string | null>(null);
   const [notesLastSync, setNotesLastSync] = useState<string | null>(null);
@@ -117,7 +120,7 @@ export function NotionSettings() {
         }
       }
       const ideas = await syncNotion();
-      let notes = { created: 0, updated: 0, failed: 0 };
+      let notes: NotionSyncResult = { created: 0, updated: 0, failed: 0, failures: [] };
       try {
         notes = await syncNotesNotion();
       } catch {
@@ -126,6 +129,13 @@ export function NotionSettings() {
       const created = ideas.created + notes.created;
       const updated = ideas.updated + notes.updated;
       const failed = ideas.failed + notes.failed;
+      // AGRUPADO por motivo: 11 falhas costumam ser 11 vezes o mesmo problema,
+      // e 11 linhas iguais escondem a resposta em vez de mostrar.
+      const byReason = new Map<string, number>();
+      for (const f of [...ideas.failures, ...notes.failures]) {
+        byReason.set(f.reason, (byReason.get(f.reason) ?? 0) + 1);
+      }
+      setFailures([...byReason.entries()].sort((a, b) => b[1] - a[1]));
       toast.success(
         `Notion sincronizado: ${created} criada(s), ${updated} atualizada(s)` +
           (failed ? `, ${failed} falha(s)` : "")
@@ -293,6 +303,26 @@ export function NotionSettings() {
             syncLabel="Sincronizar"
             onDisconnect={() => void handleDisconnect()}
           >
+            {/* Por que falhou. Agrupado por motivo e com contagem, porque as
+                falhas costumam ser todas a mesma coisa — e o motivo é o que
+                resolve, não o número. Some na próxima sync bem-sucedida. */}
+            {failures.length > 0 && (
+              <div className="space-y-1.5 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-medium text-warn">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Por que falhou
+                </div>
+                <ul className="space-y-1">
+                  {failures.map(([reason, n]) => (
+                    <li key={reason} className="flex gap-2">
+                      <span className="shrink-0 tabular-nums text-muted-foreground">{n}×</span>
+                      <span className="break-words">{reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Página declarada — pra onde ideias e notas vão; pode trocar. */}
             <div className="space-y-2 rounded-md border p-3 text-xs">
               <p className="font-medium">Página no Notion</p>
