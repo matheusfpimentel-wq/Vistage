@@ -241,6 +241,59 @@ async function resolveVistageParent(token: string, storedParentId: string | null
   return created.id;
 }
 
+/** Estado do database: utilizável, na lixeira (recuperável) ou sumido/sem acesso. */
+async function databaseState(
+  token: string,
+  databaseId: string
+): Promise<"ok" | "archived" | "gone"> {
+  try {
+    const database = await notionApi<{ archived?: boolean; in_trash?: boolean }>(
+      token,
+      "GET",
+      `/databases/${databaseId}`
+    );
+    return database.archived || database.in_trash ? "archived" : "ok";
+  } catch {
+    return "gone";
+  }
+}
+
+/**
+ * Database utilizável, consertando sozinho — o mesmo que resolveVistageParent faz
+ * pela página-pai, que faltava pros databases:
+ *  1. id guardado existe e está OK → usa.
+ *  2. está na lixeira → tira de lá e usa.
+ *  3. sumiu (deletado no Notion, ou órfão de uma página-pai antiga que a
+ *     auto-recuperação já trocou) → DESCARTA o id e cria outro, guardando o novo.
+ *
+ * Sem isso, um id presente mas inacessível fazia TODA criação de página falhar com
+ * "Could not find database with ID ..." e sincronizar de novo nunca consertava:
+ * o id morto continuava gravado em app_settings pra sempre.
+ */
+async function resolveDatabase(
+  token: string,
+  key: string,
+  create: (token: string) => Promise<string>
+): Promise<{ id: string; recreated: boolean }> {
+  const stored = await getSetting(key);
+  if (stored) {
+    const st = await databaseState(token, stored);
+    if (st === "ok") return { id: stored, recreated: false };
+    if (st === "archived") {
+      try {
+        await notionApi(token, "PATCH", `/databases/${stored}`, {
+          archived: false,
+          in_trash: false,
+        });
+        return { id: stored, recreated: false };
+      } catch {
+        /* não dá pra reviver — recria abaixo */
+      }
+    }
+  }
+  return { id: await create(token), recreated: true };
+}
+
 /**
  * Cria o database "Ideias". A página-pai é resolvida automaticamente
  * (desarquiva/recria sozinho — ver resolveVistageParent); `preferredParentId` é
@@ -310,6 +363,8 @@ export type NotionSyncResult = {
   created: number;
   updated: number;
   failed: number;
+  /** O database tinha sumido e foi recriado nesta sync (as páginas velhas ficaram lá). */
+  recreated: boolean;
   /**
    * Por que cada uma falhou. O laço fazia `catch { failed++ }` — o erro era
    * descartado no exato instante em que era pego, então não havia log nenhum
@@ -324,9 +379,17 @@ export type NotionSyncResult = {
  * uma falha não derruba o resto. Se a página sumiu lá (404), recria.
  */
 export async function syncNotion(): Promise<NotionSyncResult> {
-  const { token, databaseId } = await getNotionConfig();
-  if (!token || !databaseId) throw new Error("Notion não configurado");
+  const { token } = await getNotionConfig();
+  if (!token) throw new Error("Notion não configurado");
+  const { id: databaseId, recreated } = await resolveDatabase(token, KEY_DB, (tk) =>
+    createIdeasDatabase(tk)
+  );
   const db = getDb();
+  if (recreated) {
+    // As páginas antigas moravam no database que sumiu: o vínculo não serve mais.
+    // Zera pra recriar direto, sem gastar um PATCH condenado por ideia.
+    await db.execute("UPDATE ideas SET notion_page_id = NULL").catch(() => {});
+  }
   const ideas = await db.select<IdeaRow[]>(
     "SELECT id, title, body, category, tags, heat, maturation, notion_page_id FROM ideas"
   );
@@ -370,8 +433,8 @@ export async function syncNotion(): Promise<NotionSyncResult> {
 
   await setSetting(KEY_LAST_SYNC, new Date().toISOString());
   // Gravou notion_page_id em ideias novas → mudou o documento (marca não salvo).
-  if (created > 0) emitDataChanged();
-  return { created, updated, failed, failures };
+  if (created > 0 || recreated) emitDataChanged();
+  return { created, updated, failed, failures, recreated };
 }
 
 // ── Notas → database própria (separada das ideias) ────────────────────────────
@@ -445,9 +508,14 @@ type NoteRow = {
 /** Empurra todas as notas pro database de Notas no Notion (1 via, best-effort). */
 export async function syncNotesNotion(): Promise<NotionSyncResult> {
   const { token } = await getNotionConfig();
-  const { databaseId } = await getNotesNotionConfig();
-  if (!token || !databaseId) throw new Error("Database de Notas do Notion não configurado");
+  if (!token) throw new Error("Notion não configurado");
+  const { id: databaseId, recreated } = await resolveDatabase(token, KEY_NOTES_DB, (tk) =>
+    createNotesDatabase(tk)
+  );
   const db = getDb();
+  if (recreated) {
+    await db.execute("UPDATE notes SET notion_page_id = NULL").catch(() => {});
+  }
   const notes = await db.select<NoteRow[]>(
     `SELECT n.id, n.title, n.body, f.name AS folder,
             (SELECT group_concat(t.name, ',') FROM note_note_tags nt
@@ -503,5 +571,6 @@ export async function syncNotesNotion(): Promise<NotionSyncResult> {
   }
 
   await setSetting(KEY_NOTES_LAST_SYNC, new Date().toISOString());
-  return { created, updated, failed, failures };
+  if (created > 0 || recreated) emitDataChanged();
+  return { created, updated, failed, failures, recreated };
 }

@@ -1,7 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
+Última atualização: Batch R (Notion: o database de Ideias/Notas agora se auto-recupera quando o id guardado aponta pra um objeto que sumiu — era a causa das "11 falha(s)" repetidas, que sincronizar de novo nunca consertava).
+Antes: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
 
 ---
 

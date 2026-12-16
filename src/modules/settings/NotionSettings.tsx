@@ -23,7 +23,6 @@ import { open as openShell } from "@tauri-apps/plugin-shell";
 import {
   clearNotionConfig,
   createIdeasDatabase,
-  createNotesDatabase,
   getNotesNotionConfig,
   getNotionConfig,
   getNotionPageTitle,
@@ -54,7 +53,6 @@ export function NotionSettings() {
   /** Motivos das falhas da última sync, agrupados: [motivo, quantas]. */
   const [failures, setFailures] = useState<[string, number][]>([]);
   // Notas (database própria, separada das ideias)
-  const [notesDbId, setNotesDbId] = useState<string | null>(null);
   const [notesLastSync, setNotesLastSync] = useState<string | null>(null);
 
   async function refresh() {
@@ -64,7 +62,6 @@ export function NotionSettings() {
     setLastSync(c.lastSync);
     setParentPageId(c.parentPageId);
     const nc = await getNotesNotionConfig();
-    setNotesDbId(nc.databaseId);
     setNotesLastSync(nc.lastSync);
     if (c.token && c.parentPageId && c.databaseId) {
       void getNotionPageTitle(c.token, c.parentPageId).then(setParentTitle).catch(() => {});
@@ -111,16 +108,14 @@ export function NotionSettings() {
   async function handleSyncAll() {
     setSyncing(true);
     try {
-      if (savedToken && !notesDbId) {
-        try {
-          await createNotesDatabase(savedToken);
-          await refresh();
-        } catch {
-          /* segue só com ideias se a base de notas falhar */
-        }
-      }
       const ideas = await syncNotion();
-      let notes: NotionSyncResult = { created: 0, updated: 0, failed: 0, failures: [] };
+      let notes: NotionSyncResult = {
+        created: 0,
+        updated: 0,
+        failed: 0,
+        failures: [],
+        recreated: false,
+      };
       try {
         notes = await syncNotesNotion();
       } catch {
@@ -136,13 +131,21 @@ export function NotionSettings() {
         byReason.set(f.reason, (byReason.get(f.reason) ?? 0) + 1);
       }
       setFailures([...byReason.entries()].sort((a, b) => b[1] - a[1]));
+      // Avisa quando um database teve que ser recriado: o conserto é automático,
+      // mas as páginas antigas ficaram no Notion e some o histórico de lá.
+      const rebuilt = [ideas.recreated ? "Ideias" : null, notes.recreated ? "Notas" : null].filter(
+        (x): x is string => x !== null
+      );
       toast.success(
         `Notion sincronizado: ${created} criada(s), ${updated} atualizada(s)` +
-          (failed ? `, ${failed} falha(s)` : "")
+          (failed ? `, ${failed} falha(s)` : "") +
+          (rebuilt.length ? ` · database de ${rebuilt.join(" e ")} recriado` : "")
       );
       await refresh();
     } catch (e) {
-      toast.error(`Erro ao sincronizar: ${String(e)}`);
+      // notionErrorMessage: a frase do Notion (ou a de "conecte a integração a
+      // uma página"), não "Error: Notion API 404: {json}".
+      toast.error(`Erro ao sincronizar: ${notionErrorMessage(e)}`);
     } finally {
       setSyncing(false);
     }
