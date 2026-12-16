@@ -123,9 +123,25 @@ A ordem do topo de módulo é regra, não gosto, e mora num lugar só:
   em tela estreita. Com `flex-1` ela empurrava "Filtros" e os controles pro meio
   da tela, e como cada módulo tem um placeholder de tamanho diferente, o topo
   saía desalinhado de módulo pra módulo.
-- **Filtro avançado continua atrás do botão "Filtros"**, numa janela — não
-  espalhado pela barra. O contador de filtros ativos (`filtersActiveCount`) é o
-  que avisa que há filtro ligado sem precisar abrir.
+- **Filtro avançado continua atrás do botão "Filtros"** — não espalhado pela
+  barra. O contador de filtros ativos (`filtersActiveCount`) é o que avisa que
+  há filtro ligado sem precisar abrir.
+  - **Valores enumeráveis → MENU, não janela.** Quando todo filtro do módulo é
+    escolher de uma lista que o próprio app conhece (papéis, prioridade, as
+    cidades que existem), "Filtros" abre um menu com **um submenu por campo**,
+    via `filtersMenu` (`ModuleToolbar`) + `useContextMenu`. Marcar fica a um
+    clique, o menu não fecha entre as marcas (`closeOnSelect: false`) e o
+    "Agrupar por" mora no mesmo lugar. Janela só quando o filtro pede digitação
+    ou intervalo (datas, faixas de valor) — abrir, marcar e fechar um diálogo
+    pra escolher um papel são três gestos pra um.
+  - **Entradas do menu são um retrato do estado.** Elas são passadas pro
+    `open()`, não recalculadas: marcar uma opção **reabre** o menu nas mesmas
+    coordenadas com as entradas remontadas a partir do próximo estado (ver
+    `applyFilters` em `PessoasPage.tsx`). Sem isso a marca só acenderia depois
+    de fechar e abrir de novo.
+  - **Filtro rápido em ícone não duplica o menu.** As mesmas opções em duas
+    superfícies (faixa de ícones no topo + menu) é uma pra esquecer de
+    sincronizar; quem tem menu de filtros tira a faixa.
 - **Nada de controle solto fora do `ModuleToolbar`.** Módulo que precisa de um
   controle novo passa por `leftControls`; se não couber lá, é sinal de que ele é
   filtro e pertence à janela de Filtros.
@@ -134,8 +150,8 @@ A ordem do topo de módulo é regra, não gosto, e mora num lugar só:
 
 ## 11. Tabelas: clique, clique duplo e botão direito
 
-As cinco tabelas de linha (GIGs, Músicas, Festas, Financeiro, Venues) usam o
-MESMO contrato de interação. Tabela nova segue este, não inventa outro.
+As seis tabelas de linha (GIGs, Músicas, Festas, Financeiro, Venues, Pessoas)
+usam o MESMO contrato de interação. Tabela nova segue este, não inventa outro.
 
 ```
 clique simples   → sem seleção ativa: não faz nada (NÃO abre o formulário)
@@ -185,6 +201,24 @@ Esc              → limpa a seleção
   módulo (`updateGig`, `moveTrackToStage`, `updateTransaction`), que é onde
   moram os efeitos colaterais — transição de status, histórico de stage,
   espelhamento no Financeiro. UPDATE cru pela tabela pula tudo isso.
+- **Campo multi-valor edita numa lista marcável.** Papéis de uma pessoa não são
+  texto nem dropdown de escolha única: `InlineEditor` com `kind: "multi"`
+  (`src/lib/inlineEdit.tsx`) abre a lista com caixas e **não fecha a cada
+  marca** — é um gesto por papel, não um ciclo de abrir e fechar. A gravação sai
+  com a lista inteira, nunca com "adiciona X"/"remove Y".
+- **Ordem manual é uma alça, e só na lista corrida.** A coluna `grip` carrega os
+  listeners do dnd-kit (a linha inteira arrastável brigaria com o clique duplo e
+  com o menu) e o arrasto só vale com a tabela **sem ordenação por coluna e sem
+  agrupamento** — ordenada por "Nome", a posição manual não apareceria e a alça
+  seria um gesto morto. Quando está desligada, a tabela **diz o porquê** embaixo
+  em vez de só desabilitar. A posição vira `sort_order` no banco, gravada pela
+  página; linha nunca posicionada fica com 0 e cai no desempate de sempre.
+- **Agrupar é da visão, não do filtro.** `groupBy` sai do mesmo menu de Filtros,
+  persiste em `vistage.cols.groupBy.<módulo>`, e desenha cabeçalhos **dentro do
+  mesmo `<tbody>`** (duas tabelas lado a lado perderiam as colunas alinhadas) com
+  contagem e colapso. Agrupar por um campo multi-valor repete a linha em cada
+  grupo, de propósito. A visão de cards usa **a mesma função de agrupar**: trocar
+  de visão não pode trocar o recorte.
 - **Card de leitura sai das próprias colunas.** "Exibir card" monta os campos a
   partir de `header` + `cell` da tabela (`src/lib/rowMenu.tsx`). Coluna nova
   aparece no card sozinha; visualizador escrito à mão por módulo vira dois

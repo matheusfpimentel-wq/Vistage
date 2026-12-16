@@ -34,17 +34,26 @@ export function useRowMenu<T>({
   onEdit,
   onDelete,
   card,
+  extra,
   selection,
 }: {
   onEdit?: (row: T) => void;
   onDelete?: (row: T) => void;
   /** Monta o card de leitura. Omita pra não oferecer "Exibir card". */
   card?: (row: T) => RowCard;
+  /**
+   * Entradas do módulo, entre as padrão e o "Excluir" (abrir o WhatsApp da
+   * pessoa, registrar contato hoje). Ficam aqui, e não num menu próprio, pra
+   * não existirem dois menus de botão direito na mesma linha.
+   */
+  extra?: (row: T) => ContextMenuEntry[];
   /** Multi-seleção. Omita pra tabela sem seleção. */
   selection?: {
     api: RowSelectionApi<T>;
     /** Exclusão em lote. Sem isso o menu não oferece excluir vários. */
     onDeleteMany?: (rows: T[]) => void;
+    /** Ações do módulo sobre o LOTE (definir prioridade, exportar). */
+    extraMany?: (rows: T[]) => ContextMenuEntry[];
     /** Singular e plural do item ("festa"/"festas"), pros rótulos do lote. */
     noun: [string, string];
   };
@@ -74,6 +83,11 @@ export function useRowMenu<T>({
         icon: MousePointerClick,
         onSelect: () => sel.clear(),
       });
+      const many = selection!.extraMany?.(rows) ?? [];
+      if (many.length > 0) {
+        entries.push({ kind: "separator" });
+        entries.push(...many);
+      }
       if (selection!.onDeleteMany) {
         entries.push({ kind: "separator" });
         entries.push({
@@ -106,6 +120,11 @@ export function useRowMenu<T>({
         icon: Eye,
         onSelect: () => setShowing(card(row)),
       });
+    }
+    const own = extra?.(row) ?? [];
+    if (own.length > 0) {
+      if (entries.length > 0) entries.push({ kind: "separator" });
+      entries.push(...own);
     }
     if (onDelete) {
       if (entries.length > 0) entries.push({ kind: "separator" });

@@ -117,16 +117,19 @@ export type Contact = {
   birthday: string | null;
   relationship_types: ContactRelationshipType[];
   relationship_data: RelationshipData;
+  /** Posição manual na aba Pessoas (0 = nunca foi posicionado). */
+  sort_order: number;
   created_at: string;
   updated_at: string;
 };
 
 export type ContactCreateInput = Omit<
   Contact,
-  "id" | "created_at" | "updated_at" | "last_interaction_at" | "relationship_types" | "relationship_data" | "birthday"
+  "id" | "created_at" | "updated_at" | "last_interaction_at" | "relationship_types" | "relationship_data" | "birthday" | "sort_order"
 > & {
   last_interaction_at?: string | null;
   birthday?: string | null;
+  sort_order?: number;
   relationship_types?: ContactRelationshipType[];
   relationship_data?: RelationshipData;
 };

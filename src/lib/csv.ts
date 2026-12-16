@@ -222,6 +222,67 @@ export async function exportTransactionsCsv(
   return path;
 }
 
+/**
+ * Exporta uma lista já escolhida de pessoas (a multi-seleção da aba Pessoas) em
+ * CSV, com colunas amigáveis. Mesma forma do exportTransactionsCsv: a tabela
+ * inteira já sai pelo export por entidade; o que faltava era levar embora só o
+ * recorte que está na tela — os 12 contratantes de Curitiba, por exemplo.
+ */
+export async function exportPeopleCsv(
+  rows: {
+    name: string;
+    roles: string[];
+    priority: string | null;
+    city: string | null;
+    company: string | null;
+    email: string | null;
+    phone: string | null;
+    instagram: string | null;
+    lastInteraction: string | null;
+  }[]
+): Promise<string | null> {
+  if (rows.length === 0) {
+    throw new Error("Nenhuma pessoa selecionada: nada pra exportar.");
+  }
+  const fmtBR = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split("-");
+    return `${d}/${m}/${y}`;
+  };
+  const columns = [
+    "Nome",
+    "Papéis",
+    "Prioridade",
+    "Cidade",
+    "Empresa",
+    "Email",
+    "Telefone",
+    "Instagram",
+    "Último contato",
+  ];
+  const mapped = rows.map((r) => ({
+    Nome: r.name,
+    "Papéis": r.roles.join(" · "),
+    Prioridade: r.priority ?? "",
+    Cidade: r.city ?? "",
+    Empresa: r.company ?? "",
+    Email: r.email ?? "",
+    Telefone: r.phone ?? "",
+    Instagram: r.instagram ?? "",
+    "Último contato": r.lastInteraction ? fmtBR(r.lastInteraction) : "",
+  }));
+  const csv = buildCsv(columns, mapped);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const path = await saveDialog({
+    title: "Exportar pessoas em CSV",
+    defaultPath: `vistage-pessoas-${stamp}.csv`,
+    filters: [{ name: "CSV", extensions: ["csv"] }],
+  });
+  if (!path) return null;
+  // BOM para o Excel reconhecer UTF-8 (acentos)
+  await writeTextFile(path, "\ufeff" + csv);
+  return path;
+}
+
 export type ExportAllResult = {
   path: string;
   files: number;
