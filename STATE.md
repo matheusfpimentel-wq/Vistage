@@ -1,7 +1,7 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
+Última atualização: Batch R (cópia de leitura completa no Supabase, `read_snapshot`) · antes: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
 
 ---
 
@@ -213,6 +213,12 @@ Patrimônio ↔ Financeiro. Detalhe de como rodar e do que cobre: `CLAUDE.md`.
   helper + `useUnsavedConfirm(dirty)` pra interceptar close
 
 ---
+
+### Cópia de leitura completa (Batch R)
+- `src/lib/readSnapshot.ts`: `buildReadSnapshot()` lê TODAS as tabelas do documento (`DOCUMENT_TABLES` de backup.ts), menos `MACHINE_TABLES`, e tira colunas com nome de credencial. Formato neutro `vistage-read-snapshot` v1, independente de backend.
+- `pushReadSnapshot()` sobe para `public.read_snapshot` (uma linha por tabela, só as que mudaram por hash) dentro do `syncNow()`, best-effort.
+- Inclui finanças detalhadas por escolha do dono (16/12/2026). Desliga com `app_settings` `read_snapshot.enabled` = "0" (sem UI ainda).
+- Tabela nova registrada em `TABLES` do backup entra sozinha na cópia.
 
 ## 9. Limitações / pendências conhecidas
 

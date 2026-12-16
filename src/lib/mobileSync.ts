@@ -30,6 +30,7 @@ import { evaluateCustomRules } from "@/modules/revisao/customRules";
 import { filterDismissed, filterSnoozed } from "@/modules/revisao/snooze";
 import { loadExtraStats } from "@/components/shared/NotificationBell";
 import { EVERGREEN, generateRaw } from "@/modules/ideas/provocations";
+import { pushReadSnapshot } from "./readSnapshot";
 
 // ── Config (app_settings) ───────────────────────────────────────────────────
 async function getSetting(key: string): Promise<string | null> {
@@ -1879,6 +1880,13 @@ async function autoApplyCaptures(): Promise<void> {
 export async function syncNow(): Promise<{ pending: number }> {
   await autoApplyCaptures();
   await pushMirror();
+  // Cópia de leitura completa (readSnapshot.ts). Best-effort: uma falha aqui
+  // nunca derruba o espelho mobile nem o registro do último sync.
+  try {
+    await pushReadSnapshot();
+  } catch (e) {
+    console.warn("Cópia de leitura falhou:", e);
+  }
   await setSetting(K.lastSyncAt, new Date().toISOString());
   await useMobileChanges.getState().refresh();
   return { pending: useMobileChanges.getState().pending.length };

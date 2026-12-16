@@ -426,3 +426,30 @@ create policy "gig-media own update" on storage.objects
 create policy "gig-media own delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'gig-media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ============================================================================
+-- §6 — Cópia de LEITURA completa (src/lib/readSnapshot.ts).
+-- Diferente do espelho acima, guarda TODAS as tabelas do documento (inclusive
+-- finanças detalhadas, por escolha do dono em 16/12/2026), menos as de máquina
+-- (app_settings, gcal_auth) e qualquer coluna com nome de credencial.
+-- Uma linha por (conta, tabela); `rows` é o array de linhas da tabela local.
+-- Formato neutro ("vistage-read-snapshot" v1): trocar de backend = trocar só o
+-- adaptador. Sem trigger de sync_state: o PWA não lê esta tabela.
+-- Consulta típica:
+--   select r.* from public.read_snapshot s, jsonb_array_elements(s.rows) r
+--   where s.table_name = 'finance_transactions';
+-- ============================================================================
+create table if not exists public.read_snapshot (
+  user_id        uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  table_name     text not null,
+  format_version integer not null default 1,
+  row_count      integer not null default 0,
+  rows           jsonb not null default '[]'::jsonb,
+  content_hash   text,
+  exported_at    timestamptz not null default now(),
+  primary key (user_id, table_name)
+);
+alter table public.read_snapshot enable row level security;
+drop policy if exists "own rows" on public.read_snapshot;
+create policy "own rows" on public.read_snapshot
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
