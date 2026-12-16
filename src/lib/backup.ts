@@ -128,6 +128,10 @@ const TABLES = [
 
 type TableName = (typeof TABLES)[number];
 
+/** Lista oficial das tabelas do documento (mesma ordem do backup). Lida também
+ *  pela cópia de leitura (readSnapshot.ts): tabela registrada aqui entra lá. */
+export const DOCUMENT_TABLES: readonly TableName[] = TABLES;
+
 export type Backup = {
   version: number;
   exportedAt: string;
@@ -560,7 +564,7 @@ export async function restoreBackupSession(backup: Backup): Promise<void> {
 // tabelas TAMBÉM viaja dentro do .vistage (ver buildBackup) pra reconectar as
 // integrações numa máquina nova. Aqui elas só são poupadas do wipe de boot e
 // não contam como "dados de documento" em hasAnyDocumentData.
-const MACHINE_TABLES: TableName[] = ["app_settings", "gcal_auth"];
+export const MACHINE_TABLES: TableName[] = ["app_settings", "gcal_auth"];
 
 // Tabelas que ENTRARAM no backup depois que já existiam bancos em uso (antes
 // elas só viviam na réplica local, fora do .vistage). Há uma janela de transição
