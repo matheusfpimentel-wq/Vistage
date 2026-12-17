@@ -1,8 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch V (Identidade — logotipo e isótipo agora aceitam VÁRIAS versões: a principal segue em logo_path/isotype_path, as outras (horizontal, empilhada, monocromática, reduzida) vão pra artist_identity.mark_versions com rótulo e fundo de miniatura próprio, e qualquer uma pode virar principal sem perder a antiga [v195]).
-Antes: Batch U (mapas da Biblioteca e Venues com as festas recorrentes); Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database).
+Última atualização: Batch W (a busca e os mapas agora abrem o REGISTRO e não o módulo — `recordRoute` + receptores `?open=`/`?aula=`/`?lancamento=`/`?item=`/`?desejo=`/`?faixa=`/`?note=`; o Notion avisa antes de recriar um database sumido e guarda o link do antigo; e as varreduras A.1/A.2/A.3 do UI_GUIDELINES andaram — sem migration nova, segue em v195).
+Antes: Batch V (Identidade com várias versões de logo/isótipo [v195]); Batch U (mapas da Biblioteca e Venues com as festas recorrentes [v193, v194]); Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database).
 
 ---
 
@@ -231,12 +231,19 @@ Patrimônio ↔ Financeiro. Detalhe de como rodar e do que cobre: `CLAUDE.md`.
 - **O espelhamento Financeiro ↔ Patrimônio compara o NOME da categoria**
   (`category_name === "Equipamentos"`) e essa categoria **não é protegida**:
   renomeá-la quebra o vínculo automático em silêncio
+- **O Notion é via de mão única** (`syncNotion`/`syncNotesNotion` só empurram;
+  não existe pull em lugar nenhum). Se o database some do Notion, o Vistage
+  recria e reenvia tudo — nada do Vistage se perde. O que se perde é o que foi
+  digitado SÓ no Notion e os links das páginas antigas. Desde o Batch W ele
+  avisa antes de recriar e guarda o id/link do database antigo (as chaves
+  `*_previous` / `*_previous_at` em `app_settings`) pra você abrir a lixeira do
+  Notion dentro dos 30 dias
 
 ---
 
 ## 10. Como continuar — para o próximo Claude
 
-1. **Clone** `matheusfpimentel-wq/gm-` na branch `claude/music-business-management-TL7Cf`
+1. **Clone** `matheusfpimentel-wq/vistage` (o `main` é a referência; cada lote vai numa branch `claude/...` com PR em draft)
 2. **Lê este STATE.md** e o `README.md`
 3. **Olha os últimos commits**: `git log --oneline -20` — mensagens
    detalhadas explicam cada batch
