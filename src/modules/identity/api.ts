@@ -10,13 +10,14 @@ import type {
 
 type IdentityRow = Omit<
   ArtistIdentity,
-  "socials" | "palette" | "fonts" | "photos" | "folder_links"
+  "socials" | "palette" | "fonts" | "photos" | "folder_links" | "mark_versions"
 > & {
   socials: string | null;
   palette: string | null;
   fonts: string | null;
   photos: string | null;
   folder_links: string | null;
+  mark_versions: string | null;
   primary_color?: string | null;
   secondary_color?: string | null;
 };
@@ -61,12 +62,15 @@ function rowToIdentity(r: IdentityRow): ArtistIdentity {
       fonts = [];
     }
   }
+  const mark_versions = parseJsonArray<ArtistIdentity["mark_versions"][number]>(
+    r.mark_versions
+  );
   const photos = parseJsonArray<ArtistIdentity["photos"][number]>(r.photos);
   const folder_links = parseJsonArray<ArtistIdentity["folder_links"][number]>(
     r.folder_links
   );
   const { primary_color: _p, secondary_color: _s, ...rest } = r;
-  return { ...rest, socials, palette, fonts, photos, folder_links };
+  return { ...rest, socials, palette, fonts, photos, folder_links, mark_versions };
 }
 
 export async function loadIdentity(): Promise<ArtistIdentity> {
@@ -94,6 +98,7 @@ export async function saveIdentity(input: ArtistIdentityInput): Promise<void> {
     fonts: JSON.stringify(input.fonts ?? []),
     photos: JSON.stringify(input.photos ?? []),
     folder_links: JSON.stringify(input.folder_links ?? []),
+    mark_versions: JSON.stringify(input.mark_versions ?? []),
   };
   await db.execute(
     `INSERT OR IGNORE INTO artist_identity (id, socials, palette) VALUES (1, '[]', '[]')`

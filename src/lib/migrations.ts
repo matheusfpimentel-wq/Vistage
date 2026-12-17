@@ -2754,6 +2754,14 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_party_series_venue ON party_series(home_venue_id);
     `,
   },
+  {
+    version: 195,
+    description:
+      "artist_identity.mark_versions — as OUTRAS versoes do logotipo e do isotipo. Uma marca nao e um arquivo: e horizontal, empilhada, monocromatica branca, monocromatica preta, reduzida. Ate aqui cabia UMA de cada (logo_path, isotype_path) e o resto virava pasta solta no Drive. logo_path/isotype_path SEGUEM sendo a principal (fonte unica: e ela que o companion mobile le em mobileSync e a que aparece nos relatorios) e esta coluna guarda as demais: JSON array de objetos [{ mark: 'logo'|'isotype', path, label?, bg?: 'auto'|'claro'|'escuro'|'xadrez' }]. Coluna, nao tabela: viaja sozinha no backup (SELECT *) e artist_identity ja esta em TABLES — mas os BYTES precisam de FILE_PATH_JSON_OBJECT_COLS (mesma entrada de photos/fonts), senao a versao vira caminho quebrado em outra maquina. NOT NULL com DEFAULT '[]'. Aditiva/idempotente.",
+    sql: `
+      ALTER TABLE artist_identity ADD COLUMN mark_versions TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 

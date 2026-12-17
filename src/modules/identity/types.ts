@@ -49,6 +49,39 @@ export type IdentityPhoto = {
   album?: string;
 };
 
+/** Qual marca a versão representa. */
+export type MarkKind = "logo" | "isotype";
+
+export const MARK_BACKGROUNDS = ["auto", "claro", "escuro", "xadrez"] as const;
+/**
+ * Fundo da miniatura. Uma versão monocromática BRANCA é invisível sobre card
+ * branco — e não adianta só "clarear no tema escuro", porque o arquivo é que é
+ * claro, não o tema. Por isso o fundo é dado da versão, não do tema.
+ */
+export type MarkBackground = (typeof MARK_BACKGROUNDS)[number];
+
+export const MARK_BACKGROUND_LABEL: Record<MarkBackground, string> = {
+  auto: "Automático",
+  claro: "Fundo claro",
+  escuro: "Fundo escuro",
+  xadrez: "Xadrez (transparência)",
+};
+
+/**
+ * Uma VERSÃO do logotipo ou do isótipo (horizontal, empilhada, monocromática
+ * branca/preta, reduzida…). A principal continua em
+ * `logo_path`/`isotype_path` — é ela que o resto do app usa; estas são as
+ * alternativas, guardadas em `mark_versions`.
+ */
+export type MarkVersion = {
+  mark: MarkKind;
+  /** Caminho absoluto do arquivo em uploads/. */
+  path: string;
+  /** Nome da versão (ex: "Horizontal branco", "Reduzida"). */
+  label?: string;
+  bg?: MarkBackground;
+};
+
 /** Link para uma pasta externa de fotos (Google Drive, Dropbox, etc). */
 export type FolderLink = {
   name: string;
@@ -63,6 +96,8 @@ export type ArtistIdentity = {
   socials: SocialLink[];
   logo_path: string | null;
   isotype_path: string | null;
+  /** Outras versões da marca (a principal fica em logo_path/isotype_path). */
+  mark_versions: MarkVersion[];
   presskit_path: string | null;
   /** Link (URL) para o presskit hospedado externamente. */
   presskit_link: string | null;

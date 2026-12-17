@@ -193,6 +193,8 @@ const FILE_PATH_JSON_OBJECT_COLS: Partial<
   artist_identity: [
     { col: "photos", pathKey: "path" },
     { col: "fonts", pathKey: "file_path" },
+    // Versões do logo/isótipo: o path mora dentro do objeto, como a galeria.
+    { col: "mark_versions", pathKey: "path" },
   ],
 };
 
