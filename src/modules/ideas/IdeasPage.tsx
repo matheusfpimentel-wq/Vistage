@@ -129,12 +129,22 @@ export function IdeasPage() {
   useEffect(() => {
     const openId = searchParams.get("open");
     if (!openId) return;
-    const idea = items.find((i) => i.id === Number(openId));
-    if (idea) {
-      setEditing(idea);
+    // `items` vem filtrada (categoria, calor, busca): sem o fallback por id, o
+    // link da busca global não abria nada quando a ideia estava fora do filtro.
+    const inList = items.find((i) => i.id === Number(openId));
+    if (inList) {
+      setEditing(inList);
       setFormOpen(true);
       setSearchParams({}, { replace: true });
+      return;
     }
+    void getIdea(Number(openId)).then((idea) => {
+      if (idea) {
+        setEditing(idea);
+        setFormOpen(true);
+        setSearchParams({}, { replace: true });
+      }
+    });
   }, [searchParams, items, setSearchParams]);
 
   function openCreate() {

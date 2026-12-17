@@ -46,11 +46,25 @@ mais as varreduras ativas descritas em "Varreduras" abaixo.
 ## 5. Tokens de urgência (fonte única)
 
 - Urgência de prazo vem de **tokens únicos**, não de cores locais soltas:
-  `src/lib/urgency.ts` — `vencido` (alerta/vermelho), `proximo` (âmbar), `ok`
-  (neutro), com limiar default configurável por contexto (ex.: 48h GIG/prep,
-  7 dias confirmações de festa).
-- Ao renderizar um prazo, use `urgencyOf(date, { doneOrResolved, horizonDays })` +
-  `urgencyClass(u)` em vez de recalcular datas e escolher cores na mão.
+  `src/lib/urgency.ts` — `urgencyLevel(date, kind)` devolve `overdue`
+  (`text-urgent-overdue`), `soon` (`text-urgent-soon`) ou `ok` (neutro, sem cor).
+  São **3 níveis de propósito**: a pessoa age quando estourou ou está perto;
+  "faltam 6 dias" x "faltam 8" é ruído, e colorir tudo mata o sinal.
+- O limiar vem do `kind`, não do call site: `event` = 7 dias (algo que
+  **acontece** na data — GIG, festa, aula), `deadline` = 48 h (algo que **vence**
+  na data — tarefa, OKR, ação de mkt, confirmação, prazo de faixa). Escolher o
+  kind errado é o erro comum: data de publicação é `event`, prazo interno é
+  `deadline`.
+- Ao renderizar um prazo, use `<UrgencyMark>` (`@/components/ui/urgency-mark`),
+  que já traz o ícone junto — **cor nunca é o único canal** (WCAG 1.4.1) —, ou
+  `urgencyTextClass`/`urgencyClass` quando só a classe serve. Nunca recalcular
+  datas e escolher cor na mão.
+- Item já resolvido (GIG Concluída/Cancelada, festa Realizada, aula não Agendada)
+  **não sinaliza**: passa `null` / `settled` em vez de pintar o passado de vermelho.
+- O companion mobile tem uma **cópia deliberada** em `mobile/src/lib/urgency.ts`:
+  é um app Vite separado e o deploy dele só dispara em mudanças sob `mobile/**`
+  (`.github/workflows/deploy-pwa.yml`), então importar o arquivo do desktop faria
+  o limiar mudar sem republicar o PWA. Mexeu num limiar, **mexa nos dois**.
 
 ## 6. Fonte única de verdade
 
@@ -69,7 +83,21 @@ mais as varreduras ativas descritas em "Varreduras" abaixo.
      ou painéis que **persistem cada mudança na hora** (padrão dos painéis de etapa
      das Festas — trocar de etapa não perde nada).
   2. Senão, **aviso ao fechar/trocar** com mudanças não salvas.
-- Aplica-se a: modal de festa (todas as abas), Editar GIG, Editar track, Reuniões.
+- **Quem precisa:** todo diálogo que ACUMULA digitação e só persiste no botão.
+  Hoje: modal de festa (todas as abas), Editar GIG, Editar track, Reuniões,
+  Fechar o dia, Revisão da semana, Captura rápida, Colisão de ideias, Sessão de
+  ideias, Item de orçamento, Recorrência do Financeiro, Gate da Produção
+  Musical, Editar bloco do Foco e Encerrar sessão de trabalho.
+- **Quem NÃO precisa, e por quê:** o que salva a cada mudança (painéis de etapa
+  das Festas), o que tem rascunho automático (Debrief de GIGs, Identidade), o
+  que só lê (detalhe do aluno, drill do NPS), o que só escolhe (seletor do
+  setlist, iniciar sessão de trabalho, importadores) e o que é CRUD imediato
+  (gerenciador de categorias). Pôr guard neles transforma a confirmação em
+  clique automático — que é o mesmo defeito do §9.
+- **Como medir "sujo":** compare com o que foi CARREGADO, não com vazio. O
+  diálogo que abre preenchido a partir de um registro acusaria sujeira em todo
+  campo que veio do banco; por isso o padrão é guardar a linha de base ao abrir
+  (`baseline`) e comparar.
 
 ## 8. Migrations & dados
 
@@ -347,13 +375,62 @@ branco, monocromático preto, reduzido. Como isso mora no Vistage:
 
 ---
 
+## 16. Link pro registro, não pro módulo
+
+Busca global, paleta de comandos e cards de mapa levam ao **registro**. Quem
+monta a URL é `recordRoute` (`src/lib/entityLinks.ts`); quem a consome é a
+página. Montar a mão em outro lugar duplica a regra e apodrece.
+
+| Tipo | Rota | Quem recebe |
+|---|---|---|
+| gig · party · contact · track · venue · meeting · content · task · student · fan · idea | `/<módulo>?open=<id>` | a página do módulo |
+| supplier | `/pessoas?supplier=<id>` | `PessoasPage` |
+| class | `/aulas?aula=<id>` | `ClassesPage` |
+| transaction | `/financeiro?lancamento=<id>` | `FinancePage` |
+| equipment | `/financeiro?tab=equipment&item=<id>` | `EquipmentView` |
+| equipment_wish | `/financeiro?tab=equipment&sub=wishlist&desejo=<id>` | `EquipmentView` troca a sub-aba, `WishlistView` abre |
+| library_track | `/biblioteca?tab=musicas&faixa=<id>` | `Musicas` (rola até a linha e destaca) |
+| note | `/biblioteca?tab=conhecimento&note=<id>` | `Conhecimento` |
+
+- **`?open=` é a entidade principal da página.** Quem divide a página com outra
+  entidade ganha nome próprio (`?aula=`, `?lancamento=`, `?item=`). Em /aulas o
+  `open` é o ALUNO, não a aula; em /financeiro o registro principal é o
+  lançamento.
+- **O receptor observa `searchParams`, não só a montagem.** Com `[]`, chegar
+  pelo link já estando na página não abre nada.
+- **Nunca procure só na lista da tela.** Conteúdo, Ideias, Aulas e Financeiro
+  carregam FILTRADOS (status, mês, categoria): sem busca por id, o link vira
+  navegação muda justamente quando o registro está fora do filtro — e o sintoma
+  é "a busca não funciona", não "o filtro escondeu".
+- **Sem tela de detalhe, abrir é mostrar.** A Biblioteca de músicas é tabela
+  virtualizada: o link rola até a linha, destaca por uns segundos e, se o
+  filtro de texto esconder a faixa, limpa o filtro.
+- **Consuma o parâmetro** (`setSearchParams` com `replace`) pra o F5 não
+  reabrir o formulário. A exceção é quem só troca de aba e deixa o parâmetro
+  pro componente de dentro, como `?desejo=`.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes
-  pequenos (um módulo por commit): GIGs, Produção Musical, Aulas, Conteúdo,
-  Reuniões, Configurações. Manter na tela apenas mensagens de estado/segurança.
-- **A.2 — urgência**: substituir cores/limiares locais pelos tokens de
-  `src/lib/urgency.ts` em tarefas (desktop e mobile), prep/debrief de GIGs,
-  confirmações/formalidades de festas e peças/ações de marketing.
+  pequenos (um módulo por commit). Manter na tela apenas mensagens de
+  **estado** (vazio, "salve primeiro", contadores, erros) e **segurança** — essas
+  não são explicação e não vão pro "?".
+  - Feitos: **Aulas, Conteúdo, Reuniões** (o que sobrou nesses três é estado).
+    Produção Musical já estava limpa (o que o grep acusa lá é tudo vazio).
+  - Faltam, do maior pro menor: Configurações, Fã-clube, Festas, Dashboard, GIGs,
+    Objetivos, Venues, Biblioteca, Financeiro, Foco, Ideias, e um resto de 1–2
+    linhas em Pessoas, Produtividade, Revisão, Calendário, Carreira, CRM,
+    Identidade, Insights.
+  - Pra medir o que falta num módulo, procure parágrafo de prosa:
+    `grep -rnE '<p[^>]*text-muted-foreground[^>]*>' src/modules/<mod> --include=*.tsx`
+    e triagem manual (vazio/estado fica, explicação vai pro "?").
+- **A.2 — urgência**: ✅ concluída. Desktop já consome `urgencyLevel` em tarefas,
+  GIGs, festas (confirmações/checklists) e marketing; o mobile passou a consumir
+  `mobile/src/lib/urgency.ts` com os mesmos limiares (antes pintava evento a ≤2
+  dias contra 7 do desktop — a mesma GIG daqui a 5 dias era âmbar no PC e neutra
+  no celular). Regras em §5; o que sobrou de vermelho/âmbar no `src` é categoria
+  (linha do tempo, Foco) ou estado (badge de não-salvo), não prazo.
 - **A.3 — salvamento**: garantir autosave ou aviso de não-salvo nos modais listados
   em §7.

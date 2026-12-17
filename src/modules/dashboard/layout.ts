@@ -90,11 +90,29 @@ export type DashCard = {
 
 export type DashLayout = {
   cols: number;
+  /** Altura de UMA linha da grade, em rem. Card com `h: 2` ocupa duas + o gap. */
+  rowH?: number;
   cards: DashCard[];
 };
 
 /** Larguras de grade oferecidas no menu. 6 é o padrão pedido. */
 export const GRID_COLS = [3, 4, 6, 12] as const;
+
+/**
+ * Alturas de linha oferecidas no menu, em rem. A linha é FIXA: antes era
+ * `minmax(7.5rem, auto)`, e esse `auto` fazia a linha inteira crescer por causa
+ * do card de conteúdo mais alto — então a mesma linha mudava de tamanho
+ * conforme quantos cards você punha nela. Com medida fixa, `h: 1` é sempre a
+ * mesma altura e quem tem conteúdo demais rola dentro do próprio card.
+ */
+export const ROW_HEIGHTS = [
+  { rem: 6, label: "Compacta" },
+  { rem: 7.5, label: "Padrão" },
+  { rem: 10, label: "Alta" },
+  { rem: 13, label: "Muito alta" },
+] as const;
+
+export const DEFAULT_ROW_H = 7.5;
 
 export const KIND_LABEL: Record<DashCardKind, string> = {
   receita: "Receita do mês",
@@ -213,7 +231,9 @@ function sanitize(raw: unknown): DashLayout | null {
     });
   }
   if (cards.length === 0) return null;
-  return { cols, cards };
+  const rawRowH = Number((raw as DashLayout).rowH);
+  const rowH = ROW_HEIGHTS.some((r) => r.rem === rawRowH) ? rawRowH : undefined;
+  return { cols, rowH, cards };
 }
 
 /** Lê o arranjo salvo (cache síncrono do localStorage) ou o padrão. */
@@ -274,6 +294,11 @@ export function moveCard(layout: DashLayout, fromId: string, toId: string): Dash
   const cards = [...layout.cards];
   cards.splice(to, 0, ...cards.splice(from, 1));
   return { ...layout, cards };
+}
+
+/** Troca a altura da linha da grade (vale pra grade toda). */
+export function setRowH(layout: DashLayout, rem: number): DashLayout {
+  return { ...layout, rowH: rem };
 }
 
 /** Troca o número de colunas, encolhendo quem passou a não caber. */

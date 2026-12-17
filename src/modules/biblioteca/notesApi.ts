@@ -235,55 +235,9 @@ export async function allNoteTitles(): Promise<NoteRef[]> {
   );
 }
 
-// ── Mapa mental ──────────────────────────────────────────────────────────────
-export type GraphNode = {
-  id: number;
-  title: string;
-  color: string | null;
-  graph_x: number | null;
-  graph_y: number | null;
-};
-export type GraphEdge = { source_note_id: number; target_note_id: number; manual: number };
-export type NoteGraph = { nodes: GraphNode[]; edges: GraphEdge[] };
-
-/** Grafo completo das notas (nós + ligações auto e manuais) pro mapa mental. */
-export async function noteGraph(): Promise<NoteGraph> {
-  const db = getDb();
-  const nodes = await db.select<GraphNode[]>(
-    "SELECT id, title, color, graph_x, graph_y FROM notes ORDER BY id"
-  );
-  const edges = await db.select<GraphEdge[]>(
-    "SELECT source_note_id, target_note_id, manual FROM note_links"
-  );
-  return { nodes, edges };
-}
-
-/** Grava a posição do nó no mapa (arrastar). */
-export async function setNoteGraphPos(id: number, x: number, y: number): Promise<void> {
-  await getDb().execute("UPDATE notes SET graph_x = $1, graph_y = $2 WHERE id = $3", [x, y, id]);
-  emitDataChanged();
-}
-
-/** Cria (ou promove a manual) uma ligação direcionada origem→destino. */
-export async function addManualLink(source: number, target: number): Promise<void> {
-  if (source === target) return;
-  await getDb().execute(
-    `INSERT INTO note_links (source_note_id, target_note_id, manual) VALUES ($1, $2, 1)
-     ON CONFLICT(source_note_id, target_note_id) DO UPDATE SET manual = 1`,
-    [source, target]
-  );
-  emitDataChanged();
-}
-
-/** Remove uma ligação MANUAL. As automáticas (de [[wikilink]]) só saem editando
- *  o texto da nota — não dá pra apagar pelo mapa. */
-export async function removeManualLink(source: number, target: number): Promise<void> {
-  await getDb().execute(
-    "DELETE FROM note_links WHERE source_note_id = $1 AND target_note_id = $2 AND manual = 1",
-    [source, target]
-  );
-  emitDataChanged();
-}
+// O mapa mental das notas foi removido (não era usado). `note_links` segue:
+// é o que alimenta os backlinks acima, e as colunas notes.graph_x/graph_y
+// continuam no schema — migrations são aditivas, não se apaga coluna.
 
 export async function listTags(): Promise<string[]> {
   const rows = await getDb().select<{ name: string }[]>(

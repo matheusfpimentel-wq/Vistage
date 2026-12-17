@@ -41,6 +41,16 @@ export type ContentFilters = {
   month?: string;
 };
 
+/**
+ * Um conteúdo pelo id, SEM filtros — mesma razão do getClass: a lista da tela
+ * vem filtrada e o deep-link tem que abrir o registro de qualquer jeito.
+ */
+export async function getContent(id: number): Promise<Content | null> {
+  const db = getDb();
+  const rows = await db.select<ContentRow[]>("SELECT * FROM content WHERE id = $1", [id]);
+  return rows[0] ? rowToContent(rows[0]) : null;
+}
+
 export async function listContent(
   filters: ContentFilters = {}
 ): Promise<Content[]> {

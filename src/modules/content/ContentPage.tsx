@@ -23,7 +23,14 @@ import { ContentList } from "./views/ContentList";
 import { ContentKanban } from "./views/ContentKanban";
 import { ContentCalendar } from "./views/ContentCalendar";
 import { ContentRawMediaView } from "./views/ContentRawMediaView";
-import { countRawMediaNovo, deleteContent, listContent, updateContent, type ContentFilters } from "./api";
+import {
+  countRawMediaNovo,
+  deleteContent,
+  getContent,
+  listContent,
+  updateContent,
+  type ContentFilters,
+} from "./api";
 import { updateTask } from "@/modules/tasks/api";
 import {
   CONTENT_FORMATS,
@@ -136,10 +143,21 @@ export function ContentPage() {
   useEffect(() => {
     const openId = searchParams.get("open");
     if (!openId) return;
-    const c = items.find((x) => x.id === Number(openId));
-    if (!c) return;
-    openEdit(c);
-    setSearchParams({}, { replace: true });
+    // Busca na lista da tela primeiro, mas NÃO desiste se não achar: `items`
+    // vem filtrada (status, formato, rede, mês), e sem o fallback o link da
+    // busca global abria nada toda vez que o registro estava fora do filtro.
+    const inList = items.find((x) => x.id === Number(openId));
+    if (inList) {
+      openEdit(inList);
+      setSearchParams({}, { replace: true });
+      return;
+    }
+    void getContent(Number(openId)).then((c) => {
+      if (c) {
+        openEdit(c);
+        setSearchParams({}, { replace: true });
+      }
+    });
   }, [searchParams, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

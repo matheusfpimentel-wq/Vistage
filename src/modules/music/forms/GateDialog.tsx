@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,6 +52,9 @@ export function GateDialog({ open, onOpenChange, gate, onDecide }: Props) {
     setCriteria((c) => ({ ...c, [key]: value }));
   }
 
+  // Critérios preenchidos e não decididos somem se o diálogo fechar (§7).
+  const guardClose = useUnsavedConfirm(Object.keys(criteria).length > 0);
+
   function decide(decision: "approved" | "rejected") {
     if (!gateCriteriaComplete(gate, criteria)) {
       toast.error("Preencha todos os critérios antes de decidir.");
@@ -66,7 +70,7 @@ export function GateDialog({ open, onOpenChange, gate, onDecide }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{gate.title}</DialogTitle>

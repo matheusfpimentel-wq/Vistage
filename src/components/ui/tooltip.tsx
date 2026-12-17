@@ -32,6 +32,13 @@ export { Tooltip, TooltipTrigger, TooltipContent };
  * Componente único para toda explicação de campo/regra/comportamento —
  * a EXPLICAÇÃO mora aqui, não em texto solto na tela. Estado/dado
  * (contadores, datas, avisos de segurança) permanece visível.
+ *
+ * Entra na ordem de tabulação de propósito. Como a varredura A.1 move TODA
+ * explicação pra cá, tirar o "?" do teclado (o `tabIndex={-1}` de antes) deixava
+ * a explicação inalcançável sem mouse — WCAG 2.1.1 (Keyboard) e 1.4.13 (Content
+ * on Hover or Focus): o que aparece no hover tem que aparecer no foco. O Radix
+ * já abre o tooltip no focus; o custo é uma parada de Tab por campo explicado,
+ * logo ao lado do rótulo.
  */
 export function InfoHint({ children }: { children: React.ReactNode }) {
   return (
@@ -39,8 +46,7 @@ export function InfoHint({ children }: { children: React.ReactNode }) {
       <TooltipTrigger asChild>
         <button
           type="button"
-          tabIndex={-1}
-          className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground transition hover:text-primary"
+          className="inline-flex h-4 w-4 items-center justify-center rounded-full text-muted-foreground outline-none transition hover:text-primary focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Mais informações"
         >
           <HelpCircle className="h-3 w-3" />

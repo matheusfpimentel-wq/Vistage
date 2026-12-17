@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Loader2, Plus, Repeat, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/confirm";
@@ -206,6 +207,12 @@ function RecurringForm({
     }
   }, [open]);
 
+  // Nasce em branco a cada abertura (o efeito acima zera tudo): qualquer campo
+  // preenchido é digitação sua (§7).
+  const guardClose = useUnsavedConfirm(
+    amount.trim().length > 0 || description.trim().length > 0 || categoryId != null
+  );
+
   async function handleSubmit() {
     const val = parseFloat(amount);
     if (!val || val <= 0) {
@@ -235,7 +242,7 @@ function RecurringForm({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Novo modelo recorrente</DialogTitle>

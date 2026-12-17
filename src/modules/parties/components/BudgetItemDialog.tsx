@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -157,6 +158,21 @@ export function BudgetItemDialog({
     setSupplierText(item?.supplier_note ?? "");
   }, [open, item, defaultKind]);
 
+  // §7: o diálogo (re)inicializa a partir do item ao abrir, então comparar com
+  // esse estado inicial é o que separa "você digitou" de "veio do banco".
+  const dirty =
+    kind !== (item?.kind ?? defaultKind) ||
+    category !== (item?.category ?? "") ||
+    subcategory !== (item?.subcategory ?? "") ||
+    description !== (item?.description ?? "") ||
+    projected !== (item ? String(item.projected_amount) : "") ||
+    actual !== (item?.actual_amount != null ? String(item.actual_amount) : "") ||
+    status !== (item?.status ?? "projetado") ||
+    notaVariancia !== (item?.nota_variancia ?? "") ||
+    supplierId !== (item?.supplier_id ?? null) ||
+    supplierText !== (item?.supplier_note ?? "");
+  const guardClose = useUnsavedConfirm(dirty);
+
   const cats = categoriesForKind(kind);
   const subcats = cats[category] ?? [];
 
@@ -217,7 +233,7 @@ export function BudgetItemDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardClose(v, () => onOpenChange(v))}>
       {/* Enter salva, como em todos os outros formulários do app
           (`onEnterSave`, 21 diálogos). Este era o único de Festas que tinha
           ficado de fora: digitar o valor e apertar Enter não fazia nada, e a

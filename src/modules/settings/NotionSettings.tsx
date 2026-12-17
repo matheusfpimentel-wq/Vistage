@@ -18,11 +18,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
+import { formatDate } from "@/lib/format";
 import { ConnectedBadge, IntegrationActions } from "@/components/shared/IntegrationCard";
 import { open as openShell } from "@tauri-apps/plugin-shell";
+import { confirmDialog } from "@/components/ui/confirm";
 import {
   clearNotionConfig,
   createIdeasDatabase,
+  forgetPreviousDatabase,
+  listPreviousDatabases,
+  notionDatabasesStatus,
   getNotesNotionConfig,
   getNotionConfig,
   getNotionPageTitle,
@@ -33,6 +38,7 @@ import {
   syncNotesNotion,
   syncNotion,
   validateNotionToken,
+  type NotionPreviousDatabase,
   type NotionSyncResult,
 } from "@/lib/notion";
 
@@ -54,6 +60,8 @@ export function NotionSettings() {
   const [failures, setFailures] = useState<[string, number][]>([]);
   // Notas (database própria, separada das ideias)
   const [notesLastSync, setNotesLastSync] = useState<string | null>(null);
+  /** Databases que a auto-recuperação já descartou — onde as páginas antigas ficaram. */
+  const [previous, setPrevious] = useState<NotionPreviousDatabase[]>([]);
 
   async function refresh() {
     const c = await getNotionConfig();
@@ -63,6 +71,7 @@ export function NotionSettings() {
     setParentPageId(c.parentPageId);
     const nc = await getNotesNotionConfig();
     setNotesLastSync(nc.lastSync);
+    setPrevious(await listPreviousDatabases());
     if (c.token && c.parentPageId && c.databaseId) {
       void getNotionPageTitle(c.token, c.parentPageId).then(setParentTitle).catch(() => {});
     }
@@ -106,6 +115,31 @@ export function NotionSettings() {
 
   /** Um único botão sincroniza TUDO: ideias + notas (cria a base de notas se faltar). */
   async function handleSyncAll() {
+    // Pergunta ANTES de recriar, não depois. Recriar conserta a sync, mas é
+    // uma troca de endereço: as páginas que já estavam no Notion ficam no
+    // database velho (lixeira, 30 dias) e as novas nascem vazias do que você
+    // tenha escrito POR LÁ — o Vistage só empurra, nunca lê de volta.
+    try {
+      const st = await notionDatabasesStatus();
+      const gone = [
+        st.ideas === "gone" ? "Ideias" : null,
+        st.notes === "gone" ? "Notas" : null,
+      ].filter((x): x is string => x !== null);
+      if (gone.length > 0) {
+        const ok = await confirmDialog({
+          title: `Recriar o database de ${gone.join(" e ")}?`,
+          description:
+            `O database de ${gone.join(" e ")} sumiu do Notion. Posso criar outro e mandar tudo de novo — ` +
+            "o que está no Vistage volta inteiro. O que NÃO volta é o que você escreveu direto no Notion: " +
+            "isso ficou no database antigo, que vai pra lixeira de lá e some em 30 dias. Guardo o link dele aqui " +
+            "pra você conferir antes.",
+          confirmLabel: "Recriar e sincronizar",
+        });
+        if (!ok) return;
+      }
+    } catch {
+      /* não deu pra checar (rede/token): segue o fluxo normal, que já se vira */
+    }
     setSyncing(true);
     try {
       const ideas = await syncNotion();
@@ -309,6 +343,50 @@ export function NotionSettings() {
             {/* Por que falhou. Agrupado por motivo e com contagem, porque as
                 falhas costumam ser todas a mesma coisa — e o motivo é o que
                 resolve, não o número. Some na próxima sync bem-sucedida. */}
+            {previous.length > 0 && (
+              <div className="space-y-2 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-medium text-warn">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Database recriado
+                </div>
+                <p className="text-muted-foreground">
+                  O que está no Vistage foi reenviado inteiro. O que você tiver escrito
+                  direto no Notion ficou no database antigo — ele está na lixeira de lá e
+                  some em 30 dias.
+                </p>
+                {previous.map((pdb) => (
+                  <div key={pdb.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {pdb.which}
+                      {pdb.at ? ` · ${formatDate(pdb.at.slice(0, 10))}` : ""}
+                    </span>
+                    <div className="flex shrink-0 gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2"
+                        onClick={() => openShell(pdb.url).catch(() => {})}
+                      >
+                        <ExternalLink className="mr-1 h-3 w-3" />
+                        Abrir o antigo
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2"
+                        onClick={async () => {
+                          await forgetPreviousDatabase(pdb.which);
+                          await refresh();
+                        }}
+                      >
+                        Já resolvi
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {failures.length > 0 && (
               <div className="space-y-1.5 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs">
                 <div className="flex items-center gap-1.5 font-medium text-warn">
