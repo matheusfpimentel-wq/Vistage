@@ -2697,6 +2697,47 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE suppliers ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 193,
+    description:
+      "knowledge_maps + knowledge_map_nodes + knowledge_map_edges — os mapas MONTADOS A MAO da Biblioteca, ao lado do mapa automatico das notas (que continua derivado dos [[wikilinks]] e nao tem tabela propria). Cada mapa e um documento independente: da pra ter varios, duplicar e renomear, igual as notas. O no e polimorfico — kind guarda 'texto', 'nota' ou um dos tipos de entityLinks.ts (gig, party, contact, track, venue, supplier, meeting, content, task, class, student, fan, idea) e entity_id aponta pro registro SEM FK, exatamente como task_links e document_links. O rotulo fica CACHEADO em label de proposito: apagar uma GIG nao pode esvaziar o mapa pela metade, o card continua la com o nome que tinha quando foi posto. As arestas tem tipo proprio (seta, linha, tracejada, dupla, bloqueio), rotulo e cor — e o pedido de 'tipos de conectores'. Nos e arestas morrem junto com o mapa (CASCADE) e a aresta morre junto com o no. As tres entram em TABLES (backup + limpeza de documento, que e derivada dela) e no CSV_ENTITIES. Aditivas/idempotentes.",
+    sql: `
+      CREATE TABLE IF NOT EXISTS knowledge_maps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL DEFAULT '',
+        description TEXT,
+        sort INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS knowledge_map_nodes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        map_id INTEGER NOT NULL REFERENCES knowledge_maps(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'texto',
+        entity_id INTEGER,
+        label TEXT,
+        body TEXT,
+        x REAL NOT NULL DEFAULT 0,
+        y REAL NOT NULL DEFAULT 0,
+        color TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_kmap_nodes_map ON knowledge_map_nodes(map_id);
+      CREATE INDEX IF NOT EXISTS idx_kmap_nodes_entity ON knowledge_map_nodes(kind, entity_id);
+
+      CREATE TABLE IF NOT EXISTS knowledge_map_edges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        map_id INTEGER NOT NULL REFERENCES knowledge_maps(id) ON DELETE CASCADE,
+        source_node_id INTEGER NOT NULL REFERENCES knowledge_map_nodes(id) ON DELETE CASCADE,
+        target_node_id INTEGER NOT NULL REFERENCES knowledge_map_nodes(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL DEFAULT 'seta',
+        label TEXT,
+        color TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_kmap_edges_map ON knowledge_map_edges(map_id);
+    `,
+  },
 ];
 
 

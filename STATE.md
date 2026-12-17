@@ -1,8 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch S (Pessoas ganhou o contrato das outras tabelas — botão direito, clique duplo editando papéis/prioridade/cidade, foto abrindo o card, alça pra reordenar — e os filtros viraram MENU com submenus por campo, no lugar da janela e da faixa de ícones no cabeçalho).
-Antes: Batch R (Notion: o database de Ideias/Notas agora se auto-recupera quando o id guardado aponta pra um objeto que sumiu — era a causa das "11 falha(s)" repetidas, que sincronizar de novo nunca consertava); Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues, Calendário autônomo, Dashboard).
+Última atualização: Batch U (Biblioteca — a aba Mapa virou uma LISTA de mapas: o mapa automático das notas no topo e, abaixo, mapas montados à mão com cards de qualquer entidade, nota ou texto livre, cores, conectores com tipo e rótulo, duplicar e excluir; migration v193 com knowledge_maps, knowledge_map_nodes e knowledge_map_edges, as três já no backup e no CSV).
+Antes: Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database); Batch Q (tabelas, Venues, Calendário, Dashboard).
 
 ---
 

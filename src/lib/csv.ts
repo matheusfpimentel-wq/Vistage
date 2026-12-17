@@ -54,6 +54,9 @@ export const CSV_ENTITIES = [
   { key: "library_tracks", label: "Biblioteca: Músicas", table: "library_tracks" },
   { key: "notes", label: "Biblioteca: Notas", table: "notes" },
   { key: "document_groups", label: "Biblioteca: Grupos de documentos", table: "document_groups" },
+  { key: "knowledge_maps", label: "Biblioteca: Mapas", table: "knowledge_maps" },
+  { key: "knowledge_map_nodes", label: "Biblioteca: Mapas — cards", table: "knowledge_map_nodes" },
+  { key: "knowledge_map_edges", label: "Biblioteca: Mapas — conectores", table: "knowledge_map_edges" },
   { key: "priorities", label: "Produtividade: Top 3 (dia/semana)", table: "priorities" },
   { key: "journal_entries", label: "Produtividade: Diário/Revisão", table: "journal_entries" },
 ] as const;

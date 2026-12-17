@@ -40,6 +40,28 @@ export const ENTITY_LINK_LABELS: Record<EntityLinkType, string> = {
   idea: "Ideia",
 };
 
+/**
+ * Onde cada tipo MORA na navegação. Mesmas rotas que a busca global usa
+ * (src/lib/search.ts) — o app não tem link direto pro registro, nem na paleta:
+ * leva ao módulo e a pessoa acha o item lá. Quando existir deep-link por id,
+ * muda-se AQUI e todo mundo que navega por entidade ganha junto.
+ */
+export const ENTITY_LINK_ROUTE: Record<EntityLinkType, string> = {
+  gig: "/gigs",
+  party: "/festas",
+  contact: "/pessoas",
+  track: "/musica",
+  venue: "/venues",
+  supplier: "/pessoas",
+  meeting: "/tarefas",
+  content: "/conteudo",
+  task: "/tarefas",
+  class: "/aulas",
+  student: "/aulas",
+  fan: "/fas",
+  idea: "/ideias",
+};
+
 export type EntityOption = { id: number; label: string };
 
 export function isEntityLinkType(v: string): v is EntityLinkType {

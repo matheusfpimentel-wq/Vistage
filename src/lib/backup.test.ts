@@ -26,6 +26,9 @@ const WATCHED = [
   "finance_transactions",
   "finance_categories",
   "gigs",
+  "knowledge_maps",
+  "knowledge_map_nodes",
+  "knowledge_map_edges",
 ];
 
 /**
@@ -51,6 +54,36 @@ async function seedWishes(): Promise<void> {
   );
 }
 
+/**
+ * Um mapa da Biblioteca com cards e conector. Plantado DEPOIS das migrations
+ * porque as tabelas nascem na v193. Um dos cards aponta pra GIG da fixture
+ * (entity_id é polimórfico, sem FK) — é o caso que prova que o rótulo cacheado
+ * e o vínculo voltam inteiros no banco novo.
+ */
+async function seedMaps(): Promise<void> {
+  const db = getDb();
+  const gig = await db.select<{ id: number }[]>("SELECT id FROM gigs ORDER BY id LIMIT 1");
+  const m = await db.execute(
+    "INSERT INTO knowledge_maps (name, description, sort) VALUES ('Plano do Caliente', 'Quem puxa o quê', 0)"
+  );
+  const mapId = Number(m.lastInsertId);
+  const a = await db.execute(
+    `INSERT INTO knowledge_map_nodes (map_id, kind, entity_id, label, body, x, y, color)
+     VALUES ($1, 'gig', $2, 'Caliente — estreia', NULL, 40, 40, '#8b5cf6')`,
+    [mapId, gig[0].id]
+  );
+  const b = await db.execute(
+    `INSERT INTO knowledge_map_nodes (map_id, kind, label, body, x, y)
+     VALUES ($1, 'texto', 'Hipótese', 'Se a estreia lotar, a segunda data se paga.', 260, 160)`,
+    [mapId]
+  );
+  await db.execute(
+    `INSERT INTO knowledge_map_edges (map_id, source_node_id, target_node_id, kind, label, color)
+     VALUES ($1, $2, $3, 'tracejada', 'sustenta', NULL)`,
+    [mapId, Number(a.lastInsertId), Number(b.lastInsertId)]
+  );
+}
+
 async function snapshot(tables: string[]): Promise<Record<string, unknown[]>> {
   const db = getDb();
   const out: Record<string, unknown[]> = {};
@@ -73,11 +106,15 @@ describe("backup round-trip", () => {
     try {
       await runMigrations(getDb()); // schema atual, como no app
       await seedWishes();
+      await seedMaps();
       before = await snapshot(WATCHED);
       expect((before.equipment as { name: string }[]).length).toBe(3);
       // Sem linha aqui, a tabela nova entraria no backup vazia e esquecê-la em
       // TABLES passaria batido.
       expect((before.equipment_wishlist as unknown[]).length).toBe(2);
+      expect((before.knowledge_maps as unknown[]).length).toBe(1);
+      expect((before.knowledge_map_nodes as unknown[]).length).toBe(2);
+      expect((before.knowledge_map_edges as unknown[]).length).toBe(1);
       backup = await buildBackupData();
       expect(backup.app).toBe("vistage");
       expect(Object.keys(backup.tables).length).toBeGreaterThan(50);
@@ -110,6 +147,7 @@ describe("backup round-trip", () => {
     try {
       const db = getDb();
       await runMigrations(db);
+      await seedMaps();
       const backup = await buildBackupData();
       const before = await countRows(WATCHED);
 
@@ -132,6 +170,7 @@ describe("backup round-trip", () => {
     try {
       await runMigrations(getDb());
       await seedWishes();
+      await seedMaps();
       backup = await buildBackupData();
     } finally {
       a.close();
