@@ -1,28 +1,56 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { EMPTY_VALUE } from "@/lib/format";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { LayoutGrid, List, Pencil, Plus, Store, Trash2, User, UserPlus, Users } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import {
+  CalendarCheck,
+  Copy,
+  ExternalLink,
+  Instagram,
+  LayoutGrid,
+  List,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Plus,
+  Star,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { confirmDialog } from "@/components/ui/confirm";
-import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toaster";
+import { useContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SkeletonList } from "@/components/shared/Skeleton";
 import { ModuleToolbar } from "@/components/shared/ModuleToolbar";
-import { cn } from "@/lib/utils";
-import { INTERACTIVE_ROW_CLASS, interactiveRowProps } from "@/lib/interactiveRow";
+import { ViewToggle } from "@/components/shared/ViewToggle";
+import { ListDensityToggle, useListDensity } from "@/components/shared/ListDensityToggle";
+import { useModuleView } from "@/lib/moduleView";
+import { persistDocSetting } from "@/lib/docSettings";
 import { useNewItemShortcut } from "@/lib/shortcuts";
+import { exportPeopleCsv } from "@/lib/csv";
+import { toLocalISODate, waLink } from "@/lib/format";
+import { open as openShell } from "@tauri-apps/plugin-shell";
 // CRM (contatos)
 import { ContactForm } from "@/modules/crm/forms/ContactForm";
 import { ContactDetail } from "@/modules/crm/forms/ContactDetail";
 import {
+  addInteraction,
   createContact,
   deleteContact,
   getContact,
   listContacts,
+  updateContact,
+  upsertSupplierMirror,
 } from "@/modules/crm/api";
-import type { Contact } from "@/modules/crm/types";
+import {
+  CONTACT_PRIORITIES,
+  RELATIONSHIP_TYPES,
+  priorityToRating,
+  ratingToPriority,
+  type Contact,
+  type ContactPriority,
+  type ContactRelationshipType,
+} from "@/modules/crm/types";
+import { RELATIONSHIP_ICON } from "@/modules/crm/relationMeta";
 // Fornecedores
 import { SupplierForm } from "@/modules/suppliers/forms/SupplierForm";
 import { SupplierDetail } from "@/modules/suppliers/SupplierDetail";
@@ -31,85 +59,82 @@ import {
   listSupplierContactLinks,
   listSuppliers,
   setSupplierContact,
+  updateSupplier,
 } from "@/modules/suppliers/api";
-import type { Supplier } from "@/modules/suppliers/types";
 import { GigForm } from "@/modules/gigs/forms/GigForm";
-import { ViewToggle } from "@/components/shared/ViewToggle";
-import { ListDensityToggle, useListDensity, type ListDensity } from "@/components/shared/ListDensityToggle";
-import { useModuleView } from "@/lib/moduleView";
-import { useImageUrl } from "@/lib/uploads";
-import { persistDocSetting } from "@/lib/docSettings";
-import { SortableHeader, useTableSort } from "@/lib/useTableSort";
-import { ColResizer, useResizableColumns } from "@/lib/resizableColumns";
+import { reorderPeople } from "./api";
 import {
-  RELATIONSHIP_TYPES,
-  ratingToPriority,
-  type ContactPriority,
-  type RelationshipType,
-} from "@/modules/crm/types";
-import { RELATIONSHIP_ICON } from "@/modules/crm/relationMeta";
+  PERSON_GROUP_BY,
+  PERSON_GROUP_LABEL,
+  personRef,
+  type Person,
+  type PersonGroupBy,
+  type Role,
+} from "./types";
+import { copyValue } from "./components/PersonBits";
+import { PersonCards } from "./views/PersonCards";
+import { PersonTable } from "./views/PersonTable";
 
-type Role = RelationshipType;
+/**
+ * Aba Pessoas: contatos e fornecedores numa lista só.
+ *
+ * Os filtros NÃO têm janela. "Filtros" abre um menu com um submenu por campo
+ * (papéis, prioridade, cidade com as cidades que existem) — escolher um papel
+ * era abrir um diálogo, marcar e fechar, e as mesmas opções ainda ocupavam uma
+ * faixa de ícones no topo. O menu fica aberto enquanto se marca.
+ */
 
+// Prefixo `vistage.filter.` / `vistage.cols.` = chave PORTÁTIL: viaja no
+// .vistage e volta ao abrir o documento noutra máquina.
 const ROLE_FILTER_KEY = "vistage.filter.pessoas.roles";
+const PRIORITY_FILTER_KEY = "vistage.filter.pessoas.priorities";
+const CITY_FILTER_KEY = "vistage.filter.pessoas.cities";
+const GROUP_BY_KEY = "vistage.cols.groupBy.pessoas";
 
-function loadRoleFilter(): Role[] {
+type Filters = { roles: Role[]; priorities: ContactPriority[]; cities: string[] };
+
+/** Lê uma lista salva, descartando valor que não existe mais. */
+function loadFilterList(key: string, allowed?: readonly string[]): string[] {
   try {
-    const raw = localStorage.getItem(ROLE_FILTER_KEY);
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr))
-        return arr.filter((x): x is Role => (RELATIONSHIP_TYPES as readonly string[]).includes(x));
-    }
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(
+      (x): x is string => typeof x === "string" && (!allowed || allowed.includes(x))
+    );
   } catch {
-    /* ignora json inválido */
+    return [];
   }
-  return [];
 }
 
-/** Pessoa unificada: um contato, um fornecedor, ou ambos (papel duplo). */
-type Person = {
-  key: string;
-  /** Contato canônico, quando a pessoa é um contato. */
-  contact: Contact | null;
-  /** Fornecedor puro (sem contato vinculado), quando aplicável. */
-  supplier: Supplier | null;
-  /** id do fornecedor vinculado (papel Fornecedor), seja puro ou espelho. */
-  supplierId: number | null;
-  name: string;
-  city: string | null;
-  email: string | null;
-  phone: string | null;
-  instagram: string | null;
-  roles: Role[];
-  priority: ContactPriority | null;
-  /** Rank numérico p/ ordenar por prioridade (rating 1–5; 0 = sem nota). */
-  priorityRank: number;
-};
+function loadGroupBy(): PersonGroupBy {
+  try {
+    const v = localStorage.getItem(GROUP_BY_KEY);
+    return v && (PERSON_GROUP_BY as readonly string[]).includes(v) ? (v as PersonGroupBy) : "none";
+  } catch {
+    return "none";
+  }
+}
 
 export function PessoasPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [persons, setPersons] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [city, setCity] = useState("");
-  const [roleFilter, setRoleFilter] = useState<Role[]>(loadRoleFilter);
+  const [filters, setFilters] = useState<Filters>(() => ({
+    roles: loadFilterList(ROLE_FILTER_KEY, RELATIONSHIP_TYPES) as Role[],
+    priorities: loadFilterList(PRIORITY_FILTER_KEY, CONTACT_PRIORITIES) as ContactPriority[],
+    cities: loadFilterList(CITY_FILTER_KEY),
+  }));
+  const [groupBy, setGroupBy] = useState<PersonGroupBy>(loadGroupBy);
   const [view, setView] = useModuleView<"cards" | "list">("pessoas", "cards");
   const [density, setDensity] = useListDensity("pessoas");
-
-  // Filtro de papéis por ícones (multi-seleção). Persiste no .vistage.
-  function toggleRoleFilter(t: Role) {
-    setRoleFilter((prev) => {
-      const next = prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t];
-      persistDocSetting(ROLE_FILTER_KEY, JSON.stringify(next));
-      return next;
-    });
-  }
 
   const [contactFormOpen, setContactFormOpen] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [supplierFormOpen, setSupplierFormOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [editingSupplier, setEditingSupplier] = useState<Person["supplier"]>(null);
 
   const [contactDetailId, setContactDetailId] = useState<number | null>(null);
   const [supplierDetailId, setSupplierDetailId] = useState<number | null>(null);
@@ -139,6 +164,7 @@ export function PessoasPage() {
           supplierId: supId,
           name: c.name,
           city: c.city,
+          company: c.company,
           email: c.email,
           phone: c.phone,
           instagram: c.instagram,
@@ -148,6 +174,8 @@ export function PessoasPage() {
           ],
           priority: ratingToPriority(c.rating),
           priorityRank: c.rating ?? 0,
+          lastInteraction: c.last_interaction_at,
+          sortOrder: c.sort_order ?? 0,
         });
       }
       for (const s of suppliers) {
@@ -159,15 +187,27 @@ export function PessoasPage() {
           supplierId: s.id,
           name: s.name,
           city: s.city,
+          company: null,
           email: s.email,
           phone: s.phone,
           instagram: s.instagram,
           roles: ["Fornecedor"],
           priority: ratingToPriority(s.rating),
           priorityRank: s.rating ?? 0,
+          lastInteraction: null,
+          sortOrder: s.sort_order ?? 0,
         });
       }
-      list.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      // Ordem de exibição: quem foi POSICIONADO à mão primeiro (sort_order > 0),
+      // na ordem escolhida; o resto cai no desempate de sempre — prioridade e
+      // depois nome. Sem isso, arrastar não teria efeito nenhum ao recarregar.
+      list.sort((a, b) => {
+        const ao = a.sortOrder || Number.MAX_SAFE_INTEGER;
+        const bo = b.sortOrder || Number.MAX_SAFE_INTEGER;
+        if (ao !== bo) return ao - bo;
+        if (a.priorityRank !== b.priorityRank) return b.priorityRank - a.priorityRank;
+        return a.name.localeCompare(b.name, "pt-BR");
+      });
       setPersons(list);
     } finally {
       setLoading(false);
@@ -178,7 +218,7 @@ export function PessoasPage() {
     void refresh();
   }, [refresh]);
 
-  // Deep-links de compatibilidade: ?open=<contactId> e ?supplier=<id>.
+  // Deep-links de compatibilidade: ?open=<contactId>, ?supplier=<id>, ?role=…
   useEffect(() => {
     const openId = searchParams.get("open");
     const supId = searchParams.get("supplier");
@@ -190,19 +230,33 @@ export function PessoasPage() {
     }
     if (supId && !Number.isNaN(Number(supId))) setSupplierDetailId(Number(supId));
     const r = searchParams.get("role");
-    if (r && (RELATIONSHIP_TYPES as readonly string[]).includes(r)) setRoleFilter([r as Role]);
+    if (r && (RELATIONSHIP_TYPES as readonly string[]).includes(r)) {
+      setFilters((f) => ({ ...f, roles: [r as Role] }));
+    }
     if (openId || supId) setSearchParams({}, { replace: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Cidades que existem de fato — é o que o submenu de cidade oferece. */
+  const cities = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of persons) {
+      const c = p.city?.trim();
+      if (c) set.add(c);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [persons]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const cq = city.trim().toLowerCase();
     return persons.filter((p) => {
       // multi-seleção: mostra quem tem QUALQUER um dos papéis marcados (OU).
-      if (roleFilter.length > 0 && !p.roles.some((r) => roleFilter.includes(r))) return false;
-      if (cq && !(p.city ?? "").toLowerCase().includes(cq)) return false;
+      if (filters.roles.length > 0 && !p.roles.some((r) => filters.roles.includes(r)))
+        return false;
+      if (filters.priorities.length > 0 && !(p.priority && filters.priorities.includes(p.priority)))
+        return false;
+      if (filters.cities.length > 0 && !filters.cities.includes(p.city?.trim() ?? "")) return false;
       if (q) {
-        const hay = [p.name, p.city, p.email, p.phone, p.instagram]
+        const hay = [p.name, p.city, p.company, p.email, p.phone, p.instagram]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -210,10 +264,10 @@ export function PessoasPage() {
       }
       return true;
     });
-  }, [persons, roleFilter, city, search]);
+  }, [persons, filters, search]);
 
-  // Padrão: ordena por PRIORIDADE (rank do rating), maior primeiro.
-  const { sorted, sortKey, sortDir, handleSort } = useTableSort(filtered, "priorityRank", "desc");
+  const activeFilterCount =
+    filters.roles.length + filters.priorities.length + filters.cities.length;
 
   function newContact() {
     setEditingContact(null);
@@ -226,13 +280,71 @@ export function PessoasPage() {
     else if (p.supplierId != null) setSupplierDetailId(p.supplierId);
   }
 
-  // Editar abre o mesmo diálogo de detalhe (agora editável, com abas por relação).
+  // Editar abre o mesmo diálogo de detalhe (editável, com abas por relação).
   function editPerson(p: Person) {
     if (p.contact) {
       setContactDetailId(p.contact.id);
     } else if (p.supplier) {
       setEditingSupplier(p.supplier);
       setSupplierFormOpen(true);
+    }
+  }
+
+  /**
+   * Grava um campo editado na célula. Traduz `priority` pro `rating` (1..5) que
+   * as duas tabelas guardam, e manda pro lado certo — contato ou fornecedor.
+   */
+  async function inlineSave(p: Person, patch: Record<string, unknown>): Promise<void> {
+    const mapped: Record<string, unknown> = { ...patch };
+    if ("priority" in mapped) {
+      mapped.rating = priorityToRating((mapped.priority as ContactPriority | null) ?? null);
+      delete mapped.priority;
+    }
+    if (p.contact) {
+      await updateContact({ id: p.contact.id, ...mapped });
+      // Contato com fornecedor espelho: mantém o par em sincronia, como o
+      // formulário já faz ao salvar (idempotente por contact_id).
+      if (p.supplierId != null) {
+        const fresh = await getContact(p.contact.id);
+        if (fresh) await upsertSupplierMirror(fresh);
+      }
+    } else if (p.supplier) {
+      await updateSupplier({ id: p.supplier.id, ...mapped });
+    }
+    await refresh();
+  }
+
+  async function setRoles(p: Person, roles: string[]): Promise<void> {
+    if (!p.contact) return;
+    await updateContact({
+      id: p.contact.id,
+      relationship_types: roles as ContactRelationshipType[],
+    });
+    await refresh();
+  }
+
+  async function handleReorder(ordered: Person[]): Promise<void> {
+    const refs = ordered.map(personRef).filter((r): r is NonNullable<typeof r> => r != null);
+    // Pinta a nova ordem na hora; o refresh depois confirma com o banco.
+    setPersons((prev) => {
+      const pos = new Map(ordered.map((p, i) => [p.key, i + 1]));
+      return [...prev]
+        .map((p) => (pos.has(p.key) ? { ...p, sortOrder: pos.get(p.key)! } : p))
+        .sort((a, b) => (a.sortOrder || Number.MAX_SAFE_INTEGER) - (b.sortOrder || Number.MAX_SAFE_INTEGER));
+    });
+    await reorderPeople(refs);
+    await refresh();
+  }
+
+  /** Um clique = contato registrado hoje (o card pedia data e nota). */
+  async function registerContact(p: Person): Promise<void> {
+    if (!p.contact) return;
+    try {
+      await addInteraction(p.contact.id, toLocalISODate(), "Contato registrado pela lista");
+      toast.success(`Contato com ${p.name} registrado hoje`);
+      await refresh();
+    } catch (e) {
+      toast.error(`Erro: ${String(e)}`);
     }
   }
 
@@ -291,10 +403,298 @@ export function PessoasPage() {
     await refresh();
   }
 
+  /** Exclusão em lote: UMA confirmação, dizendo o que vai embora. */
+  async function handleDeleteMany(rows: Person[]) {
+    const contacts = rows.filter((p) => p.contact).length;
+    const suppliers = rows.length - contacts;
+    const ok = await confirmDialog({
+      title: `Excluir ${rows.length} pessoas`,
+      description:
+        `Excluir ${rows.length} pessoas` +
+        (contacts > 0 ? ` (${contacts} contato(s)` : "") +
+        (suppliers > 0 ? `${contacts > 0 ? ", " : " ("}${suppliers} fornecedor(es)` : "") +
+        (contacts > 0 || suppliers > 0 ? ")" : "") +
+        "? GIGs vinculadas perderão a referência ao promoter. Não dá pra desfazer.",
+      confirmLabel: `Excluir ${rows.length}`,
+      destructive: true,
+    });
+    if (!ok) return;
+    for (const p of rows) {
+      if (p.contact) await deleteContact(p.contact.id);
+      else if (p.supplier) await deleteSupplier(p.supplier.id);
+    }
+    toast.success(`${rows.length} excluídas`);
+    await refresh();
+  }
+
+  async function setPriorityMany(rows: Person[], priority: ContactPriority | null) {
+    const rating = priorityToRating(priority);
+    for (const p of rows) {
+      if (p.contact) await updateContact({ id: p.contact.id, rating });
+      else if (p.supplier) await updateSupplier({ id: p.supplier.id, rating });
+    }
+    toast.success(
+      priority ? `Prioridade ${priority} em ${rows.length}` : `Prioridade limpa em ${rows.length}`
+    );
+    await refresh();
+  }
+
+  async function addRoleMany(rows: Person[], role: ContactRelationshipType) {
+    const targets = rows.filter((p) => p.contact);
+    for (const p of targets) {
+      const current = p.contact!.relationship_types;
+      if (current.includes(role)) continue;
+      await updateContact({ id: p.contact!.id, relationship_types: [...current, role] });
+    }
+    const skipped = rows.length - targets.length;
+    toast.success(
+      `Papel ${role} em ${targets.length}` +
+        (skipped > 0 ? ` · ${skipped} fornecedor(es) puro(s) ignorado(s)` : "")
+    );
+    await refresh();
+  }
+
+  async function exportMany(rows: Person[]) {
+    try {
+      const path = await exportPeopleCsv(
+        rows.map((p) => ({
+          name: p.name,
+          roles: p.roles,
+          priority: p.priority,
+          city: p.city,
+          company: p.company,
+          email: p.email,
+          phone: p.phone,
+          instagram: p.instagram,
+          lastInteraction: p.lastInteraction,
+        }))
+      );
+      if (path) toast.success(`Exportado: ${path}`);
+    } catch (e) {
+      toast.error(String(e instanceof Error ? e.message : e));
+    }
+  }
+
   function startGigWithContact(contact: Contact) {
     setGigPromoter(contact);
     setContactDetailId(null);
     setGigFormOpen(true);
+  }
+
+  // ── Botão direito da linha/card: abrir, copiar, registrar ────────────────
+  const igUrl = (handle: string) =>
+    `https://instagram.com/${handle.replace(/^@/, "").trim()}`;
+
+  function rowEntries(p: Person): ContextMenuEntry[] {
+    const open: ContextMenuEntry[] = [];
+    const wa = waLink(p.phone);
+    if (wa)
+      open.push({
+        label: "WhatsApp",
+        icon: MessageCircle,
+        onSelect: () => void openShell(wa).catch(() => {}),
+      });
+    if (p.instagram)
+      open.push({
+        label: "Instagram",
+        icon: Instagram,
+        onSelect: () => void openShell(igUrl(p.instagram!)).catch(() => {}),
+      });
+    if (p.email)
+      open.push({
+        label: "Email",
+        icon: Mail,
+        onSelect: () => void openShell(`mailto:${p.email}`).catch(() => {}),
+      });
+
+    const copy: ContextMenuEntry[] = [];
+    if (p.email)
+      copy.push({ label: "Email", onSelect: () => void copyValue(p.email!, "Email") });
+    if (p.phone)
+      copy.push({ label: "Telefone", onSelect: () => void copyValue(p.phone!, "Telefone") });
+    if (p.instagram)
+      copy.push({
+        label: "Instagram",
+        onSelect: () => void copyValue(p.instagram!, "Instagram"),
+      });
+    copy.push({ label: "Nome", onSelect: () => void copyValue(p.name, "Nome") });
+
+    const out: ContextMenuEntry[] = [];
+    if (open.length > 0)
+      out.push({ kind: "submenu", label: "Abrir", icon: ExternalLink, entries: open });
+    out.push({ kind: "submenu", label: "Copiar", icon: Copy, entries: copy });
+    if (p.contact)
+      out.push({
+        label: "Registrar contato hoje",
+        icon: CalendarCheck,
+        onSelect: () => void registerContact(p),
+      });
+    return out;
+  }
+
+  function manyEntries(rows: Person[]): ContextMenuEntry[] {
+    return [
+      {
+        kind: "submenu",
+        label: "Prioridade",
+        icon: Star,
+        entries: [
+          ...CONTACT_PRIORITIES.map((pr) => ({
+            label: pr,
+            onSelect: () => void setPriorityMany(rows, pr),
+          })),
+          { kind: "separator" as const },
+          { label: "Limpar", onSelect: () => void setPriorityMany(rows, null) },
+        ],
+      },
+      {
+        kind: "submenu",
+        label: "Adicionar papel",
+        icon: Users,
+        entries: (["Contratante", "Parceiro", "Alvo", "Músico"] as ContactRelationshipType[]).map(
+          (r) => ({
+            label: r,
+            icon: RELATIONSHIP_ICON[r],
+            onSelect: () => void addRoleMany(rows, r),
+          })
+        ),
+      },
+      { label: `Exportar ${rows.length} em CSV`, onSelect: () => void exportMany(rows) },
+    ];
+  }
+
+  // ── Menu de Filtros (campos em submenus) ─────────────────────────────────
+  const filterMenu = useContextMenu();
+  const filterAnchor = useRef<{ clientX: number; clientY: number } | null>(null);
+
+  function persistFilters(next: Filters) {
+    void persistDocSetting(ROLE_FILTER_KEY, JSON.stringify(next.roles));
+    void persistDocSetting(PRIORITY_FILTER_KEY, JSON.stringify(next.priorities));
+    void persistDocSetting(CITY_FILTER_KEY, JSON.stringify(next.cities));
+  }
+
+  /**
+   * Aplica e REABRE o menu com as entradas recalculadas. As entradas são um
+   * retrato do estado no instante do clique: sem reabrir, marcar um papel não
+   * acenderia a marca até fechar e abrir de novo.
+   */
+  function applyFilters(next: Filters, reopen: boolean) {
+    setFilters(next);
+    persistFilters(next);
+    if (reopen && filterAnchor.current) {
+      filterMenu.open(
+        { preventDefault: () => {}, ...filterAnchor.current },
+        buildFilterEntries(next)
+      );
+    } else if (!reopen) {
+      filterMenu.close();
+    }
+  }
+
+  function changeGroupBy(next: PersonGroupBy) {
+    setGroupBy(next);
+    void persistDocSetting(GROUP_BY_KEY, next);
+    filterMenu.close();
+  }
+
+  function toggle<T extends string>(list: T[], value: T): T[] {
+    return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+  }
+
+  function buildFilterEntries(f: Filters): ContextMenuEntry[] {
+    const hint = (n: number) => (n > 0 ? `${n}` : undefined);
+    return [
+      {
+        kind: "submenu",
+        label: "Papéis",
+        icon: Users,
+        hint: hint(f.roles.length),
+        entries: [
+          ...RELATIONSHIP_TYPES.map((t) => ({
+            label: t,
+            icon: RELATIONSHIP_ICON[t],
+            checked: f.roles.includes(t),
+            closeOnSelect: false,
+            onSelect: () => applyFilters({ ...f, roles: toggle(f.roles, t) }, true),
+          })),
+          { kind: "separator" as const },
+          {
+            label: "Limpar papéis",
+            disabled: f.roles.length === 0,
+            closeOnSelect: false,
+            onSelect: () => applyFilters({ ...f, roles: [] }, true),
+          },
+        ],
+      },
+      {
+        kind: "submenu",
+        label: "Prioridade",
+        icon: Star,
+        hint: hint(f.priorities.length),
+        entries: [
+          ...CONTACT_PRIORITIES.map((pr) => ({
+            label: pr,
+            checked: f.priorities.includes(pr),
+            closeOnSelect: false,
+            onSelect: () => applyFilters({ ...f, priorities: toggle(f.priorities, pr) }, true),
+          })),
+          { kind: "separator" as const },
+          {
+            label: "Limpar prioridade",
+            disabled: f.priorities.length === 0,
+            closeOnSelect: false,
+            onSelect: () => applyFilters({ ...f, priorities: [] }, true),
+          },
+        ],
+      },
+      {
+        kind: "submenu",
+        label: "Cidade",
+        icon: MapPin,
+        hint: hint(f.cities.length),
+        entries:
+          cities.length === 0
+            ? [{ label: "Nenhuma cidade cadastrada", disabled: true, onSelect: () => {} }]
+            : [
+                ...cities.map((c) => ({
+                  label: c,
+                  checked: f.cities.includes(c),
+                  closeOnSelect: false,
+                  onSelect: () => applyFilters({ ...f, cities: toggle(f.cities, c) }, true),
+                })),
+                { kind: "separator" as const },
+                {
+                  label: "Limpar cidades",
+                  disabled: f.cities.length === 0,
+                  closeOnSelect: false,
+                  onSelect: () => applyFilters({ ...f, cities: [] }, true),
+                },
+              ],
+      },
+      { kind: "separator" },
+      {
+        kind: "submenu",
+        label: "Agrupar por",
+        icon: LayoutGrid,
+        hint: groupBy === "none" ? undefined : PERSON_GROUP_LABEL[groupBy],
+        entries: PERSON_GROUP_BY.map((g) => ({
+          label: PERSON_GROUP_LABEL[g],
+          checked: groupBy === g,
+          onSelect: () => changeGroupBy(g),
+        })),
+      },
+      { kind: "separator" },
+      {
+        label: "Limpar filtros",
+        disabled: f.roles.length + f.priorities.length + f.cities.length === 0,
+        onSelect: () => applyFilters({ roles: [], priorities: [], cities: [] }, false),
+      },
+    ];
+  }
+
+  function openFilterMenu(e: { preventDefault: () => void; clientX: number; clientY: number }) {
+    filterAnchor.current = { clientX: e.clientX, clientY: e.clientY };
+    filterMenu.open(e, buildFilterEntries(filters));
   }
 
   return (
@@ -308,47 +708,7 @@ export function PessoasPage() {
         }}
         leftControls={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Filtro por papel via ícones clicáveis (multi-seleção, persistente). */}
-            <div className="flex items-center gap-1 rounded-md border p-0.5">
-              {RELATIONSHIP_TYPES.map((t) => {
-                const Icon = RELATIONSHIP_ICON[t];
-                const active = roleFilter.includes(t);
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    title={t}
-                    aria-label={t}
-                    aria-pressed={active}
-                    onClick={() => toggleRoleFilter(t)}
-                    className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-lg transition",
-                      active
-                        ? "bg-primary/10 text-primary shadow-sm shadow-primary/5 ring-1 ring-inset ring-primary/25 backdrop-blur-sm"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </button>
-                );
-              })}
-              {roleFilter.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoleFilter([]);
-                    persistDocSetting(ROLE_FILTER_KEY, "[]");
-                  }}
-                  className="ml-0.5 px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                  title="Limpar filtro de papéis"
-                >
-                  limpar
-                </button>
-              )}
-            </div>
-            {view === "list" && (
-              <ListDensityToggle value={density} onChange={setDensity} />
-            )}
+            {view === "list" && <ListDensityToggle value={density} onChange={setDensity} />}
             <ViewToggle
               options={[
                 { value: "cards", label: "Cards", icon: LayoutGrid },
@@ -361,13 +721,8 @@ export function PessoasPage() {
         }
         resultCount={filtered.length}
         resultLabel="pessoas"
-        filtersActiveCount={city.trim() ? 1 : 0}
-        filters={
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">Cidade</label>
-            <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Filtrar por cidade" />
-          </div>
-        }
+        filtersActiveCount={activeFilterCount}
+        filtersMenu={openFilterMenu}
       />
 
       {loading ? (
@@ -383,31 +738,35 @@ export function PessoasPage() {
           }
         />
       ) : view === "cards" ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {sorted.map((p) => (
-            <PersonCard
-              key={p.key}
-              person={p}
-              onOpen={() => openPerson(p)}
-              onEdit={() => editPerson(p)}
-              onMakeContact={() => void makeContact(p)}
-              onDelete={() => void handleDelete(p)}
-            />
-          ))}
-        </div>
+        <PersonCards
+          persons={filtered}
+          groupBy={groupBy}
+          onOpenDetail={openPerson}
+          onEdit={editPerson}
+          onDelete={(p) => void handleDelete(p)}
+          onMakeContact={(p) => void makeContact(p)}
+          onReorder={handleReorder}
+          rowEntries={rowEntries}
+        />
       ) : (
         <PersonTable
-          persons={sorted}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={handleSort}
-          onOpen={openPerson}
-          onEdit={editPerson}
-          onMakeContact={(p) => void makeContact(p)}
-          onDelete={(p) => void handleDelete(p)}
+          persons={filtered}
           density={density}
+          groupBy={groupBy}
+          onOpenDetail={openPerson}
+          onEdit={editPerson}
+          onDelete={(p) => void handleDelete(p)}
+          onDeleteMany={(rows) => void handleDeleteMany(rows)}
+          onMakeContact={(p) => void makeContact(p)}
+          onInlineSave={inlineSave}
+          onSetRoles={setRoles}
+          onReorder={handleReorder}
+          rowEntries={rowEntries}
+          manyEntries={manyEntries}
         />
       )}
+
+      {filterMenu.element}
 
       <ContactForm
         open={contactFormOpen}
@@ -454,242 +813,6 @@ export function PessoasPage() {
           toast.success("GIG criada: confira na aba GIGs");
         }}
       />
-    </div>
-  );
-}
-
-/** Badges dos papéis — todos com ícone próprio, no estilo "branco com ícone". */
-function RoleBadges({ roles, iconOnly = false }: { roles: Role[]; iconOnly?: boolean }) {
-  if (roles.length === 0)
-    return <span className="text-xs text-muted-foreground">Pessoa</span>;
-  return (
-    <div className="flex flex-wrap gap-1">
-      {roles.map((r) => {
-        const Icon = RELATIONSHIP_ICON[r];
-        return (
-          <Badge
-            key={r}
-            variant="outline"
-            className={cn("gap-1", iconOnly && "px-1.5")}
-            title={iconOnly ? r : undefined}
-          >
-            <Icon className="h-3 w-3" />
-            {!iconOnly && r}
-          </Badge>
-        );
-      })}
-    </div>
-  );
-}
-
-const PRIORITY_CLASS: Record<ContactPriority, string> = {
-  Alta: "bg-bad/15 text-bad",
-  "Média": "bg-warn/15 text-warn",
-  Baixa: "bg-muted text-muted-foreground",
-};
-
-/** Selo compacto de prioridade da pessoa (some quando não definida). */
-function PriorityBadge({ priority }: { priority: ContactPriority | null }) {
-  if (!priority) return null;
-  return (
-    <span
-      className={cn(
-        "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
-        PRIORITY_CLASS[priority]
-      )}
-      title={`Prioridade ${priority}`}
-    >
-      {priority}
-    </span>
-  );
-}
-
-type RowHandlers = {
-  onEdit: () => void;
-  onMakeContact: () => void;
-  onDelete: () => void;
-};
-
-/** Ações de uma pessoa (editar + excluir; promover fornecedor puro a contato). */
-function PersonActions({
-  person: p,
-  onEdit,
-  onMakeContact,
-  onDelete,
-  buttonClass,
-}: { person: Person; buttonClass?: string } & RowHandlers) {
-  const canBecomeContact = p.contact == null && p.supplier != null;
-  const cls = buttonClass ?? "";
-  return (
-    <>
-      {canBecomeContact && (
-        <Button size="icon" variant="ghost" className={cls} aria-label="Tornar contato" title="Tornar também contato" onClick={onMakeContact}>
-          <UserPlus className="h-4 w-4" />
-        </Button>
-      )}
-      <Button size="icon" variant="ghost" className={cls} aria-label="Editar" onClick={onEdit}>
-        <Pencil className="h-4 w-4" />
-      </Button>
-      <Button size="icon" variant="ghost" className={cls} aria-label="Excluir" onClick={onDelete}>
-        <Trash2 className="h-4 w-4 text-destructive" />
-      </Button>
-    </>
-  );
-}
-
-/** Avatar (foto do contato) + nome — usado no card e na tabela. */
-function PersonAvatarName({ person: p, size = "sm" }: { person: Person; size?: "sm" | "lg" }) {
-  const photoUrl = useImageUrl(p.contact?.photo_path ?? null);
-  const initials = p.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-  const dim = size === "lg" ? "h-14 w-14 text-lg" : "h-10 w-10 text-sm";
-  return (
-    <div className="flex items-center gap-2">
-      <div className={cn("relative shrink-0 overflow-hidden rounded-full bg-muted", dim)}>
-        {photoUrl ? (
-          <img src={photoUrl} alt={p.name} className="h-full w-full object-cover object-top" />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center font-semibold text-muted-foreground">
-            {initials || (p.contact ? <User className="h-1/2 w-1/2" /> : <Store className="h-1/2 w-1/2" />)}
-          </div>
-        )}
-      </div>
-      {size === "sm" && <span className="truncate font-medium">{p.name}</span>}
-    </div>
-  );
-}
-
-function PersonCard({
-  person: p,
-  onOpen,
-  ...handlers
-}: { person: Person; onOpen: () => void } & RowHandlers) {
-  // Cidade sai do card; empresa + Instagram/telefone entram (preferência do usuário).
-  const company = p.contact?.company ?? null;
-  const contactLine = [p.instagram, p.phone].filter(Boolean).join(" · ") || null;
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") onOpen();
-      }}
-      className="group relative flex cursor-pointer items-center gap-3 overflow-hidden glass-panel p-3 text-left transition hover:border-primary hover:shadow-md"
-    >
-      <div
-        className="absolute bottom-2 right-2 z-10 flex gap-1 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <PersonActions person={p} buttonClass="h-7 w-7 bg-card shadow-sm" {...handlers} />
-      </div>
-      <PersonAvatarName person={p} size="lg" />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <span className="block truncate font-medium leading-tight">{p.name}</span>
-        {company && (
-          <span className="block truncate text-xs text-muted-foreground">{company}</span>
-        )}
-        {contactLine && (
-          <span className="block truncate text-[11px] text-muted-foreground">{contactLine}</span>
-        )}
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <RoleBadges roles={p.roles} iconOnly />
-        <PriorityBadge priority={p.priority} />
-      </div>
-    </div>
-  );
-}
-
-function PersonTable({
-  persons,
-  sortKey,
-  sortDir,
-  onSort,
-  onOpen,
-  density = "full",
-  ...handlers
-}: {
-  persons: Person[];
-  sortKey: keyof Person | null;
-  sortDir: "asc" | "desc" | null;
-  onSort: (k: keyof Person) => void;
-  onOpen: (p: Person) => void;
-  onEdit: (p: Person) => void;
-  onMakeContact: (p: Person) => void;
-  onDelete: (p: Person) => void;
-  density?: ListDensity;
-}) {
-  const cols = useResizableColumns("pessoas", [
-    { id: "name", width: 240, min: 160 },
-    { id: "roles", width: 190 },
-    { id: "priority", width: 100, min: 80 },
-    { id: "city", width: 140 },
-    { id: "contact", width: 190 },
-    { id: "actions", width: 130, min: 110 },
-  ]);
-  const tableWidth = cols.defs.reduce((s, c) => s + cols.widths[c.id], 0);
-  const compact = density === "compact";
-  return (
-    <div className="overflow-x-auto rounded-md border">
-      <table
-        className={cn("table-fixed", compact ? "text-xs [&_td]:py-1 [&_th]:py-1" : "text-sm")}
-        style={{ width: tableWidth }}
-      >
-        <colgroup>
-          {cols.defs.map((c) => (
-            <col key={c.id} style={cols.colStyle(c.id)} />
-          ))}
-        </colgroup>
-        <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-          <tr>
-            <SortableHeader<Person> col="name" label="Nome" sortKey={sortKey} sortDir={sortDir} onSort={onSort} className="px-3 py-2 text-left">
-              <ColResizer {...cols.resizer("name")} />
-            </SortableHeader>
-            <th className="relative px-3 py-2 text-left">Papéis<ColResizer {...cols.resizer("roles")} /></th>
-            <SortableHeader<Person> col="priorityRank" label="Prioridade" sortKey={sortKey} sortDir={sortDir} onSort={onSort} className="px-3 py-2 text-left">
-              <ColResizer {...cols.resizer("priority")} />
-            </SortableHeader>
-            <SortableHeader<Person> col="city" label="Cidade" sortKey={sortKey} sortDir={sortDir} onSort={onSort} className="px-3 py-2 text-left">
-              <ColResizer {...cols.resizer("city")} />
-            </SortableHeader>
-            <th className="relative px-3 py-2 text-left">Contato<ColResizer {...cols.resizer("contact")} /></th>
-            <th className="px-3 py-2 text-right">Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {persons.map((p) => (
-            <tr
-              key={p.key}
-              className={cn("cursor-pointer border-t transition-colors hover:bg-muted/40", INTERACTIVE_ROW_CLASS)}
-              {...interactiveRowProps(() => onOpen(p))}
-            >
-              <td className="px-3 py-2">
-                <PersonAvatarName person={p} />
-              </td>
-              <td className="px-3 py-2">
-                <RoleBadges roles={p.roles} />
-              </td>
-              <td className="px-3 py-2">
-                {p.priority ? <PriorityBadge priority={p.priority} /> : <span className="text-muted-foreground">{EMPTY_VALUE}</span>}
-              </td>
-              <td className="px-3 py-2 text-muted-foreground">{p.city ?? EMPTY_VALUE}</td>
-              <td className="truncate px-3 py-2 text-muted-foreground">
-                {p.email ?? p.phone ?? p.instagram ?? EMPTY_VALUE}
-              </td>
-              <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                <div className="flex justify-end gap-1">
-                  <PersonActions
-                    person={p}
-                    onEdit={() => handlers.onEdit(p)}
-                    onMakeContact={() => handlers.onMakeContact(p)}
-                    onDelete={() => handlers.onDelete(p)}
-                  />
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

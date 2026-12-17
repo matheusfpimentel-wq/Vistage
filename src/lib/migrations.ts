@@ -2688,6 +2688,15 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE tasks ADD COLUMN completed_at TEXT;
     `,
   },
+  {
+    version: 192,
+    description:
+      "contacts.sort_order e suppliers.sort_order — a posicao MANUAL da pessoa na aba Pessoas, arrastada pela alca, igual ao que venues ganhou na v190. Vai nas DUAS tabelas porque a aba unifica contatos e fornecedores puros numa lista so: guardar a ordem so em contacts deixaria o fornecedor puro sem posicao e ele cairia sempre pro fim. Default 0 = 'ninguem foi posicionado ainda', e ai o desempate segue sendo prioridade + nome como antes. Colunas novas viajam sozinhas no backup (SELECT *) e as duas tabelas ja estao em TABLES e no CSV. Aditivas/idempotentes.",
+    sql: `
+      ALTER TABLE contacts ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE suppliers ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 

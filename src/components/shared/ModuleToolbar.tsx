@@ -44,6 +44,7 @@ export function ModuleToolbar({
   summaryCards = [],
   search,
   filters,
+  filtersMenu,
   filtersActiveCount = 0,
   resultCount,
   resultLabel = "registros encontrados",
@@ -56,6 +57,13 @@ export function ModuleToolbar({
   search?: { value: string; onChange: (v: string) => void; placeholder?: string };
   /** Controles de filtro — abrem numa janela ao clicar em "Filtros". */
   filters?: ReactNode;
+  /**
+   * Alternativa à janela: "Filtros" abre um MENU, ancorado no próprio botão, e
+   * quem desenha o menu é o módulo (campos em submenus marcáveis). Uma janela
+   * pra escolher um papel é um diálogo a mais no caminho de um gesto que devia
+   * ser um clique. Tem precedência sobre `filters` quando os dois vêm juntos.
+   */
+  filtersMenu?: (e: { preventDefault: () => void; clientX: number; clientY: number }) => void;
   filtersActiveCount?: number;
   /** Total após busca/filtros — exibido discreto abaixo da busca. */
   resultCount?: number;
@@ -87,7 +95,7 @@ export function ModuleToolbar({
         </div>
       )}
 
-      {(search || filters || leftControls || primaryAction || secondaryActions.length > 0) && (
+      {(search || filters || filtersMenu || leftControls || primaryAction || secondaryActions.length > 0) && (
         <div>
           <div className="flex flex-wrap items-center gap-2">
             {/* ESQUERDA — tudo que não é busca, Filtros ou ação principal. */}
@@ -111,10 +119,10 @@ export function ModuleToolbar({
                 />
               </div>
             )}
-            {filters && (
+            {(filters || filtersMenu) && (
               <Button
                 variant={filtersActiveCount > 0 ? "secondary" : "outline"}
-                onClick={() => setFiltersOpen(true)}
+                onClick={(e) => (filtersMenu ? filtersMenu(e) : setFiltersOpen(true))}
                 className="gap-1.5"
               >
                 <Filter className="h-4 w-4" /> Filtros
@@ -147,7 +155,7 @@ export function ModuleToolbar({
         </div>
       )}
 
-      {filters && (
+      {filters && !filtersMenu && (
         <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
           <DialogContent className="max-w-md">
             <DialogHeader>

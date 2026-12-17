@@ -41,13 +41,9 @@ export function weekMondayISO(date: Date = new Date()): string {
   return toLocalISODate(d);
 }
 
-/** Dias corridos desde uma data ISO (YYYY-MM-DD), ou Infinity se nula. */
-export function daysSinceISO(iso: string | null): number {
-  if (!iso) return Infinity;
-  const t = Date.parse(`${iso}T00:00:00`);
-  if (Number.isNaN(t)) return Infinity;
-  return Math.floor((Date.now() - t) / 86400000);
-}
+// daysSinceISO mora em @/lib/format desde que Pessoas passou a precisar dele
+// (coluna "último contato"); segue exportado daqui pra não quebrar quem importa.
+export { daysSinceISO } from "@/lib/format";
 
 // ── Top 3 (priorities) ───────────────────────────────────────────────────────
 type PriorityRow = Omit<Priority, "done"> & { done: number };

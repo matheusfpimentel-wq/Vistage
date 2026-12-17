@@ -116,26 +116,26 @@ export async function createSupplier(input: SupplierCreateInput): Promise<number
   return result.lastInsertId as number;
 }
 
+/**
+ * Atualiza SÓ os campos recebidos, como updateContact.
+ *
+ * Antes a lista de colunas era fixa e cada uma caía em `?? null` (o nome em
+ * `?? ""`): um patch parcial — `{ id, category }`, que a aba Serviços manda a
+ * cada linha editada — apagava nome, telefone, email, cidade, notas e nota do
+ * fornecedor. O tipo diz Partial; só a implementação não dizia.
+ */
 export async function updateSupplier(input: SupplierUpdateInput): Promise<void> {
   const db = getDb();
+  const { id, ...rest } = input;
+  const payload: Record<string, unknown> = { ...rest };
+  const cols = Object.keys(payload);
+  if (cols.length === 0) return;
+  const sets = cols.map((c, i) => `${c} = $${i + 1}`).join(", ");
+  const values = cols.map((k) => payload[k]);
+  values.push(id);
   await db.execute(
-    `UPDATE suppliers SET
-      name = $1, category = $2, contact_name = $3, phone = $4,
-      email = $5, instagram = $6, city = $7, notes = $8, rating = $9,
-      updated_at = datetime('now')
-     WHERE id = $10`,
-    [
-      input.name ?? "",
-      input.category ?? null,
-      input.contact_name ?? null,
-      input.phone ?? null,
-      input.email ?? null,
-      input.instagram ?? null,
-      input.city ?? null,
-      input.notes ?? null,
-      input.rating ?? null,
-      input.id,
-    ]
+    `UPDATE suppliers SET ${sets}, updated_at = datetime('now') WHERE id = $${values.length}`,
+    values
   );
   emitDataChanged();
 }

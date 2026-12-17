@@ -23,6 +23,8 @@ export type Supplier = {
   city: string | null;
   notes: string | null;
   rating: number | null;
+  /** Posição manual na aba Pessoas (0 = nunca foi posicionado). */
+  sort_order: number;
   created_at: string;
   updated_at: string;
 };
@@ -39,5 +41,8 @@ export type SupplierService = {
   created_at: string;
 };
 
-export type SupplierCreateInput = Omit<Supplier, "id" | "created_at" | "updated_at">;
+export type SupplierCreateInput = Omit<
+  Supplier,
+  "id" | "created_at" | "updated_at" | "sort_order"
+> & { sort_order?: number };
 export type SupplierUpdateInput = Partial<SupplierCreateInput> & { id: number };

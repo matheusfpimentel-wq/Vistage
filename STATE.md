@@ -1,8 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch R (Notion: o database de Ideias/Notas agora se auto-recupera quando o id guardado aponta pra um objeto que sumiu — era a causa das "11 falha(s)" repetidas, que sincronizar de novo nunca consertava).
-Antes: Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues com agrupar/ordenar/aceita eventos, Calendário autônomo, Dashboard — fechar o dia conclui, tarefas na linha do tempo, Carreira em Números configurável).
+Última atualização: Batch S (Pessoas ganhou o contrato das outras tabelas — botão direito, clique duplo editando papéis/prioridade/cidade, foto abrindo o card, alça pra reordenar — e os filtros viraram MENU com submenus por campo, no lugar da janela e da faixa de ícones no cabeçalho).
+Antes: Batch R (Notion: o database de Ideias/Notas agora se auto-recupera quando o id guardado aponta pra um objeto que sumiu — era a causa das "11 falha(s)" repetidas, que sincronizar de novo nunca consertava); Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues, Calendário autônomo, Dashboard).
 
 ---
 
@@ -55,7 +55,7 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 | Dashboard | `/` | **(Batch H)** 4 KPIs estratégicos (receita do mês c/ tendência, GIGs do mês, pipeline criativo, alertas críticos clicáveis) + 4 cards de domínio (GIGs / Conteúdos ativos; Produção Musical e Festas como "Em breve") + linha do tempo integrada dos próximos 7 dias (GIGs+tarefas+posts no mesmo eixo) + rodapé Lei de Goodhart. **(Batch Q)** "Fechar o dia" conclui a tarefa ali mesmo em "o que ficou aberto"; a Linha do tempo da carreira inclui tarefas concluídas (data real, com fallback no vencimento); "Carreira em Números" ganhou catálogo de indicadores ligáveis/desligáveis (mesma preferência portátil do "Ver" das tabelas) e estética de pôster — capa com o número grande, números em versalete e filete, sem moldura de card |
 | GIGs | `/gigs` | CRUD + visualizações (lista normal/lote/planilha e insights; o calendário virou módulo próprio no Batch Q), debrief automático com avaliação por estrelas, autosave, checklist de preparação fixo agrupado em Musical/Marketing/Logística |
 | Venues | `/venues` | **(Batch Q)** CRUD, foto, detalhe com KPIs. **Aceita eventos** + tipo de parceria. Cards com **Agrupar por** (tipo/prioridade/cidade/aceita eventos), arrastar o card entre categorias (reclassifica de verdade) e ordem manual; lista virou tabela de verdade, com alça pra ordenar arrastando. Filtros por tipo, prioridade, UF, capacidade, aceita eventos e fechados |
-| CRM | `/crm` | **Pessoas** (não estabelecimentos), foto, prioridade Alta/Média/Baixa, histórico de interações |
+| CRM | `/crm` | **Pessoas** (não estabelecimentos), foto, prioridade Alta/Média/Baixa, histórico de interações. Lista e cards seguem o contrato de tabela (§11 do UI_GUIDELINES): papéis/prioridade/cidade/empresa editáveis na célula, agrupar, ordem manual, filtros em menu |
 | Clube de fãs | `/fas` | 3 níveis (Superfã/Fã/Possível fã), foto, view cards/lista, multi-select em fans_present do Debrief |
 | Produção Musical | `/musica` | **(Batch I+J)** CRUD de projetos + tracks. Pipeline Stage-Gate (8 stages: Ideação→…→Pós-lançamento) com 4 gates decisórios; reprovar num gate → **Stand-by** (reativável, não "Cancelada"). Gate 1 mostra paleta/briefing da Identidade. Sub-bloco Criatividade (Flow Sessions + heatmap período×dia). Colaboradores N:N com CRM. `constraints` obrigatório (dica de Stokes). Views Kanban, Lista, **Roadmap** (12 meses) e **Portfolio** (analytics). **Sub-bloco Marketing** (release_strategy, presave_link, marketing_dates, lista mídia alvo N:N). **Sub-bloco Financeiro** (custos por projeto, ROI calculado). **Sub-bloco Performance** (snapshots mensais manuais, barras CSS). Auto-criação de 4 conteúdos ao entrar em Pré-lançamento + tarefa de métricas ao entrar em Lançamento (ambos com confirmação). **Converter Ideia em Track** no módulo Ideias |
 | Aulas | `/aulas` | 3 abas (Aulas/Alunos/Pacotes), pacote-template com ementa, instância por aluno com saldo, auto-recalc do pacote quando aula vira "Realizada" |
@@ -169,6 +169,7 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 | v189 | `equipment_wishlist` — Desejos: o que se quer comprar, com `equipment_id` do item gerado |
 | v190 | `venues.accepts_events` + `venues.partnership_type` + `venues.sort_order` — aceita eventos de terceiros, descrição da parceria e posição manual nos cards/lista |
 | v191 | `tasks.completed_at` — data LOCAL em que a tarefa foi concluída (`date('now','localtime')`); nullable, quem não tem cai no `due_date` |
+| v192 | `contacts.sort_order` + `suppliers.sort_order` — posição manual na aba Pessoas (as duas tabelas porque a lista une contatos e fornecedores puros) |
 
 Migrations são idempotentes; nada de DESTRUTIVO. Cada migration roda
 1x via tabela `_migrations`.

@@ -142,6 +142,14 @@ export function toLocalYearMonth(d: Date = new Date()): string {
  * meia-noite o "hoje" em UTC já é o dia seguinte, fazendo filtros de
  * "hoje"/"este mês" e due_dates pularem um dia.
  */
+/** Dias corridos desde uma data ISO (YYYY-MM-DD), ou Infinity se nula. */
+export function daysSinceISO(iso: string | null | undefined): number {
+  if (!iso) return Infinity;
+  const t = Date.parse(`${iso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(t)) return Infinity;
+  return Math.floor((Date.now() - t) / 86400000);
+}
+
 export function todayISO(): string {
   return toLocalISODate();
 }

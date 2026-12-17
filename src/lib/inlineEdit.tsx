@@ -49,6 +49,18 @@ export type InlineEditor<T> =
       clearable?: boolean;
       get: (row: T) => string;
       save: (row: T, value: string) => Promise<void>;
+    })
+  /**
+   * Campo de VÁRIOS valores (os papéis de uma pessoa). A lista fica aberta
+   * enquanto se marca: papel é coisa que se mexe em conjunto — "virou parceiro
+   * e deixou de ser alvo" são dois cliques —, e fechar a cada marca obrigaria a
+   * reabrir o menu pra cada um.
+   */
+  | (EditorBase & {
+      kind: "multi";
+      options: readonly InlineOption[];
+      get: (row: T) => string[];
+      save: (row: T, values: string[]) => Promise<void>;
     });
 
 /**
@@ -104,6 +116,48 @@ function OptionList<T>({
   );
 }
 
+/**
+ * Lista de marcáveis. O estado vive AQUI, não na linha: a linha só é relida
+ * depois do refresh da página, e sem rascunho local as marcas voltariam ao
+ * estado antigo entre um clique e o outro.
+ */
+function MultiList<T>({
+  row,
+  editor,
+  onChange,
+}: {
+  row: T;
+  editor: Extract<InlineEditor<T>, { kind: "multi" }>;
+  onChange: (values: string[]) => void;
+}) {
+  const [draft, setDraft] = useState<string[]>(() => editor.get(row));
+  return (
+    <div className="px-1 py-1">
+      <div className="px-1 pb-1 text-xs text-muted-foreground">{editor.label}</div>
+      {editor.options.map((o) => {
+        const on = draft.includes(o.value);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={on}
+            onClick={() => {
+              const next = on ? draft.filter((v) => v !== o.value) : [...draft, o.value];
+              setDraft(next);
+              onChange(next);
+            }}
+            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Check className={cn("h-4 w-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function useInlineEdit<T>(rowKey: (row: T) => string | number) {
   const [at, setAt] = useState<{ row: string | number; col: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -121,6 +175,9 @@ export function useInlineEdit<T>(rowKey: (row: T) => string | number) {
   }
 
   async function commit(row: T, editor: InlineEditor<T>, raw: string) {
+    // "multi" não passa por aqui (não tem campo de digitação nem Enter); o
+    // early-return também é o que estreita o tipo de `get`/`save` abaixo.
+    if (editor.kind === "multi") return;
     if (committing.current) return;
     committing.current = true;
     setAt(null);
@@ -137,12 +194,40 @@ export function useInlineEdit<T>(rowKey: (row: T) => string | number) {
     }
   }
 
+  async function commitMulti(
+    row: T,
+    editor: Extract<InlineEditor<T>, { kind: "multi" }>,
+    values: string[]
+  ) {
+    try {
+      await editor.save(row, values);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Erro ao salvar ${editor.label}: ${msg}`);
+    }
+  }
+
   function open(
     e: { preventDefault: () => void; clientX: number; clientY: number },
     row: T,
     colId: string,
     editor: InlineEditor<T>
   ) {
+    if (editor.kind === "multi") {
+      picker.open(e, [
+        {
+          kind: "node",
+          render: () => (
+            <MultiList
+              row={row}
+              editor={editor}
+              onChange={(values) => void commitMulti(row, editor, values)}
+            />
+          ),
+        },
+      ]);
+      return;
+    }
     if (editor.kind === "select") {
       picker.open(e, [
         {
