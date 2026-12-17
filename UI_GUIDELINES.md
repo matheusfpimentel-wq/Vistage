@@ -414,8 +414,18 @@ página. Montar a mão em outro lugar duplica a regra e apodrece.
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes
-  pequenos (um módulo por commit): GIGs, Produção Musical, Aulas, Conteúdo,
-  Reuniões, Configurações. Manter na tela apenas mensagens de estado/segurança.
+  pequenos (um módulo por commit). Manter na tela apenas mensagens de
+  **estado** (vazio, "salve primeiro", contadores, erros) e **segurança** — essas
+  não são explicação e não vão pro "?".
+  - Feitos: **Aulas, Conteúdo, Reuniões** (o que sobrou nesses três é estado).
+    Produção Musical já estava limpa (o que o grep acusa lá é tudo vazio).
+  - Faltam, do maior pro menor: Configurações, Fã-clube, Festas, Dashboard, GIGs,
+    Objetivos, Venues, Biblioteca, Financeiro, Foco, Ideias, e um resto de 1–2
+    linhas em Pessoas, Produtividade, Revisão, Calendário, Carreira, CRM,
+    Identidade, Insights.
+  - Pra medir o que falta num módulo, procure parágrafo de prosa:
+    `grep -rnE '<p[^>]*text-muted-foreground[^>]*>' src/modules/<mod> --include=*.tsx`
+    e triagem manual (vazio/estado fica, explicação vai pro "?").
 - **A.2 — urgência**: ✅ concluída. Desktop já consome `urgencyLevel` em tarefas,
   GIGs, festas (confirmações/checklists) e marketing; o mobile passou a consumir
   `mobile/src/lib/urgency.ts` com os mesmos limiares (antes pintava evento a ≤2

@@ -14,6 +14,7 @@ import {
   listContentSnapshots,
 } from "../api";
 import type { ContentSnapshot } from "../types";
+import { InfoHint } from "@/components/ui/tooltip";
 
 type Props = {
   contentId: number;
@@ -129,11 +130,6 @@ export function ContentSnapshots({ contentId, title }: Props) {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted-foreground">
-        Cada captura é um retrato das métricas num dado momento. Registre
-        capturas em datas diferentes para acompanhar a evolução.
-      </p>
-
       {/* nova captura */}
       <div className="space-y-2 rounded-md border p-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
@@ -174,7 +170,13 @@ export function ContentSnapshots({ contentId, title }: Props) {
 
       {/* histórico */}
       <div className="flex items-center justify-between">
-        <Label className="text-sm">Histórico de capturas</Label>
+        <Label className="text-sm">
+          Histórico de capturas{" "}
+          <InfoHint>
+            Cada captura é um retrato das métricas num dado momento. Registre
+            capturas em datas diferentes para acompanhar a evolução.
+          </InfoHint>
+        </Label>
         <Button type="button" size="sm" variant="outline" onClick={handleExportCsv}>
           <Download className="h-3.5 w-3.5" /> Exportar CSV
         </Button>
