@@ -163,7 +163,13 @@ export async function listGigExpenses(
   );
 }
 
-async function getTransaction(
+/**
+ * Um lançamento pelo id, SEM filtros. Já existia pro espelhamento do
+ * Patrimônio; virou exportada porque o deep-link precisa dela: a tela carrega
+ * por MÊS, então procurar o registro na lista abriria nada sempre que ele
+ * fosse de outro mês — o caso comum vindo da busca global.
+ */
+export async function getTransaction(
   id: number
 ): Promise<FinanceTransactionWithCategory | null> {
   const db = getDb();

@@ -347,6 +347,42 @@ branco, monocromático preto, reduzido. Como isso mora no Vistage:
 
 ---
 
+## 16. Link pro registro, não pro módulo
+
+Busca global, paleta de comandos e cards de mapa levam ao **registro**. Quem
+monta a URL é `recordRoute` (`src/lib/entityLinks.ts`); quem a consome é a
+página. Montar a mão em outro lugar duplica a regra e apodrece.
+
+| Tipo | Rota | Quem recebe |
+|---|---|---|
+| gig · party · contact · track · venue · meeting · content · task · student · fan · idea | `/<módulo>?open=<id>` | a página do módulo |
+| supplier | `/pessoas?supplier=<id>` | `PessoasPage` |
+| class | `/aulas?aula=<id>` | `ClassesPage` |
+| transaction | `/financeiro?lancamento=<id>` | `FinancePage` |
+| equipment | `/financeiro?tab=equipment&item=<id>` | `EquipmentView` |
+| equipment_wish | `/financeiro?tab=equipment&sub=wishlist&desejo=<id>` | `EquipmentView` troca a sub-aba, `WishlistView` abre |
+| library_track | `/biblioteca?tab=musicas&faixa=<id>` | `Musicas` (rola até a linha e destaca) |
+| note | `/biblioteca?tab=conhecimento&note=<id>` | `Conhecimento` |
+
+- **`?open=` é a entidade principal da página.** Quem divide a página com outra
+  entidade ganha nome próprio (`?aula=`, `?lancamento=`, `?item=`). Em /aulas o
+  `open` é o ALUNO, não a aula; em /financeiro o registro principal é o
+  lançamento.
+- **O receptor observa `searchParams`, não só a montagem.** Com `[]`, chegar
+  pelo link já estando na página não abre nada.
+- **Nunca procure só na lista da tela.** Conteúdo, Ideias, Aulas e Financeiro
+  carregam FILTRADOS (status, mês, categoria): sem busca por id, o link vira
+  navegação muda justamente quando o registro está fora do filtro — e o sintoma
+  é "a busca não funciona", não "o filtro escondeu".
+- **Sem tela de detalhe, abrir é mostrar.** A Biblioteca de músicas é tabela
+  virtualizada: o link rola até a linha, destaca por uns segundos e, se o
+  filtro de texto esconder a faixa, limpa o filtro.
+- **Consuma o parâmetro** (`setSearchParams` com `replace`) pra o F5 não
+  reabrir o formulário. A exceção é quem só troca de aba e deixa o parâmetro
+  pro componente de dentro, como `?desejo=`.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes

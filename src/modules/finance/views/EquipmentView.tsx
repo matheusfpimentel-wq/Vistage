@@ -120,6 +120,29 @@ export function EquipmentView() {
   );
   const { sorted, sortKey, sortDir, handleSort } = useTableSort(items);
 
+  // ?item=<id> (Patrimônio) e ?desejo=<id> (Desejos) — deep-link da busca
+  // global. Cai na sub-aba certa antes de abrir, senão o formulário abriria
+  // atrás de uma aba que não é a dele.
+  useEffect(() => {
+    const itemId = searchParams.get("item");
+    if (!itemId) return;
+    const it = items.find((x) => x.id === Number(itemId));
+    if (!it) return;
+    setTab("items");
+    setEditing(it);
+    setOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("item");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, items]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?desejo=<id>: aqui só trocamos a sub-aba. Quem abre o formulário é a
+  // WishlistView — e ela só existe depois da troca, porque o Radix desmonta a
+  // aba inativa. Por isso o parâmetro NÃO é consumido aqui.
+  useEffect(() => {
+    if (searchParams.get("desejo")) setTab("wishlist");
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function refresh() {
     setItems(await listEquipment());
   }

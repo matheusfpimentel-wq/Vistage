@@ -45,6 +45,7 @@ import {
   deleteClass,
   deletePackage,
   deleteStudent,
+  getClass,
   getStudent,
   listClasses,
   listPackages,
@@ -143,6 +144,19 @@ export function ClassesPage() {
       setSearchParams({}, { replace: true });
       return;
     }
+    // ?aula=<id> abre a AULA; ?open=<id> abre o ALUNO. Dois parâmetros porque
+    // a página hospeda as duas entidades e um "open" só seria ambíguo.
+    const aulaId = searchParams.get("aula");
+    if (aulaId) {
+      void getClass(Number(aulaId)).then((c) => {
+        if (c) {
+          setEditingClass(c);
+          setClassFormOpen(true);
+        }
+      });
+      setSearchParams({}, { replace: true });
+      return;
+    }
     const openId = searchParams.get("open");
     if (!openId) return;
     const id = Number(openId);
@@ -153,7 +167,9 @@ export function ClassesPage() {
       }
     });
     setSearchParams({}, { replace: true });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    // Observa searchParams, não só a montagem: chegar de /aulas já aberto (busca
+    // global, card de mapa) também tem que abrir o registro.
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ctrl+N na aba de aulas cria aula nova
   useNewItemShortcut(() => {

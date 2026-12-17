@@ -9,7 +9,7 @@ import { promptDialog } from "@/components/ui/prompt";
 import { useContextMenu } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
 import { useModuleView } from "@/lib/moduleView";
-import { ENTITY_LINK_ROUTE, isEntityLinkType } from "@/lib/entityLinks";
+import { isEntityLinkType, recordRoute } from "@/lib/entityLinks";
 import { KnowledgeMapCanvas } from "../components/KnowledgeMapCanvas";
 import { MapNodeDialog } from "../components/MapNodeDialog";
 import {
@@ -140,11 +140,13 @@ export function Mapas({ noteMap }: { noteMap: ReactNode }) {
 
   function openEntity(node: MapNode) {
     if (node.entity_id == null) return;
+    // "nota" não é tipo de vínculo polimórfico (é card de mapa), mas o destino
+    // é o mesmo roteador — a rota da nota mora lá junto com as outras.
     if (node.kind === "nota") {
-      navigate(`/biblioteca?tab=conhecimento&note=${node.entity_id}`);
+      navigate(recordRoute("note", node.entity_id));
       return;
     }
-    if (isEntityLinkType(node.kind)) navigate(ENTITY_LINK_ROUTE[node.kind]);
+    if (isEntityLinkType(node.kind)) navigate(recordRoute(node.kind, node.entity_id));
   }
 
   const currentMap = maps.find((m) => m.id === currentId) ?? null;

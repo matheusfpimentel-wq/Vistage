@@ -25,6 +25,7 @@ import { RecurringView } from "./views/RecurringView";
 import { ProjectProfitView } from "./views/ProjectProfitView";
 import {
   deleteTransaction,
+  getTransaction,
   listCategories,
   listTransactions,
   updateTransaction,
@@ -251,6 +252,21 @@ export function FinancePage() {
     setTab(wanted);
     const next = new URLSearchParams(searchParams);
     next.delete("tab");
+    setSearchParams(next, { replace: true });
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?lancamento=<id> — deep-link da busca global/paleta pro LANÇAMENTO. Nome
+  // próprio em vez de "open" porque a aba Patrimônio mora na mesma página e
+  // fica montada junto: um "open" só seria lido pelas duas telas ao mesmo
+  // tempo, abrindo o registro errado em uma delas.
+  useEffect(() => {
+    const txId = searchParams.get("lancamento");
+    if (!txId) return;
+    void getTransaction(Number(txId)).then((t) => {
+      if (t) openEdit(t);
+    });
+    const next = new URLSearchParams(searchParams);
+    next.delete("lancamento");
     setSearchParams(next, { replace: true });
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
