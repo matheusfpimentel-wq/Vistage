@@ -16,6 +16,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { requestNewItemAt, triggerNewItem, triggerQuickCapture, useShortcutsConfig } from "@/lib/shortcuts";
 import { useThemeStore } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { useContextMenu } from "@/components/ui/context-menu";
+import { toast } from "@/components/ui/toaster";
+import { DEFAULT_NAV } from "@/lib/nav";
+import { addLinkToDashboard } from "@/modules/dashboard/layout";
 
 const CREATE_ITEMS = [
   { label: "Nova GIG", to: "/gigs" },
@@ -30,6 +34,33 @@ const CREATE_ITEMS = [
 
 export function AppLayout() {
   const location = useLocation();
+
+  // Botão direito em qualquer vão da página: oferece fixar um link pra ela no
+  // Dashboard. Só no VÃO — tabela, linha, card e menu já chamaram
+  // preventDefault antes de o evento subir até aqui, então `defaultPrevented`
+  // é o que separa "cliquei em algo" de "cliquei na página".
+  const pageMenu = useContextMenu();
+  function openPageMenu(e: React.MouseEvent) {
+    if (e.defaultPrevented) return;
+    const path = location.pathname;
+    if (path === "/") return; // o próprio Dashboard tem o menu dele
+    const item = DEFAULT_NAV.find((i) => i.to === path);
+    if (!item) return; // rota interna sem entrada de menu (detalhe, wizard…)
+    pageMenu.open(e, [
+      {
+        label: "Adicionar link na página inicial",
+        icon: Plus,
+        onSelect: () => {
+          const r = addLinkToDashboard(item.to, item.label);
+          toast.success(
+            r === "added"
+              ? `"${item.label}" fixado no Dashboard`
+              : `"${item.label}" já estava no Dashboard`
+          );
+        },
+      },
+    ]);
+  }
   const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -211,6 +242,7 @@ export function AppLayout() {
             essa reserva o último item da página ficaria permanentemente
             embaixo dele, sem jeito de alcançar. */}
         <main
+          onContextMenu={openPageMenu}
           className={cn(
             "flex-1 overflow-auto p-3 pb-20 sm:p-6",
             sidebarLayout === "bottom" ? "md:pb-28" : "md:pb-6"
@@ -274,6 +306,7 @@ export function AppLayout() {
           </button>
         )}
       </div>
+      {pageMenu.element}
       <Toaster />
 
       {/* Settings modal overlay */}

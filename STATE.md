@@ -1,8 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch S (Pessoas ganhou o contrato das outras tabelas — botão direito, clique duplo editando papéis/prioridade/cidade, foto abrindo o card, alça pra reordenar — e os filtros viraram MENU com submenus por campo, no lugar da janela e da faixa de ícones no cabeçalho).
-Antes: Batch R (Notion: o database de Ideias/Notas agora se auto-recupera quando o id guardado aponta pra um objeto que sumiu — era a causa das "11 falha(s)" repetidas, que sincronizar de novo nunca consertava); Batch Q (Tabelas com menu de contexto, edição inline e multi-seleção, Venues, Calendário autônomo, Dashboard).
+Última atualização: Batch T (menus — ocultar passou a valer no dock/rail, Calendário nos três menus, dock sem faixa e marca com waveform; Dashboard virou GRADE configurável de 6 colunas com modo de edição no botão direito, cards arrastáveis, largura/altura por card e tipos novos — countdown, link, título, separador, tarefa, próximas tarefas, próximos compromissos, resumo de ideias e foto).
+Antes: Batch S (Pessoas com o contrato das tabelas e filtros em menu); Batch R (Notion auto-recuperando o database que sumiu); Batch Q (tabelas, Venues, Calendário autônomo, Dashboard).
 
 ---
 
