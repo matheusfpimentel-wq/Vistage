@@ -226,6 +226,48 @@ Esc              → limpa a seleção
 
 ---
 
+## 12. Dashboard: arranjo é dado, não JSX
+
+A visão geral é uma GRADE configurável (`src/modules/dashboard/layout.ts` +
+`DashboardGrid.tsx`), não uma pilha escrita à mão. Quem mexe no Dashboard mexe
+no dado.
+
+```
+botão direito no VÃO  → Editar dashboard · Adicionar card · Colunas · Formato
+botão direito num CARD → Configurar · Largura · Altura · Remover
+modo edição            → alça pra arrastar, etiqueta com tipo e tamanho
+botão direito em QUALQUER página → "Adicionar link na página inicial"
+```
+
+- **Grade de 6 colunas por padrão**, com `span` (largura) e `h` (altura) por
+  card. As linhas crescem sozinhas (`grid-auto-rows`): card novo não precisa de
+  "adicionar linha", e card removido no meio não deixa buraco — os de baixo
+  sobem, porque o `span` vai sem linha de início.
+- **Editar é um MODO**, atrás do botão direito. Fora dele a tela é só leitura e
+  o clique vai pros links dos cards. Arrastar sempre ligado transformaria
+  qualquer clique torto numa reorganização do painel.
+- **Persistência portátil**: `vistage.cols.dashboard.layout` em
+  `document_settings` — chave/valor, então **nenhuma migration**. O arranjo
+  viaja no `.vistage` junto com as colunas das tabelas.
+- **Card de módulo oculto não entra.** `KIND_MODULE` liga o tipo ao módulo e o
+  Perfil continua mandando no Dashboard.
+- **Tipo desconhecido é descartado em silêncio** ao ler o layout salvo: abrir um
+  `.vistage` feito numa versão mais nova tem que custar um card, não a tela
+  inteira em branco.
+- **Quem desenha o card é a página, quem decide onde ele fica é a grade**
+  (`renderBuiltIn`). Importar a página de dentro de um card seria um ciclo; por
+  isso os dados comuns moram em `dashboard/data.ts`.
+- **O formato do card é global, não do Dashboard** (`src/lib/cardShape.ts`): o
+  componente `Card` é que troca entre `rounded-lg` e o contorno de ponta
+  (`PointedPanel`). Era a única forma de testar o formato novo nos ~40 cards que
+  já existem sem duplicar componente.
+- **"Adicionar link na página inicial" nasce no `AppLayout`**, com uma regra só:
+  `if (e.defaultPrevented) return`. Tabela, linha, card e menu já chamaram
+  `preventDefault` antes de o evento subir, então isso separa "cliquei em algo"
+  de "cliquei na página" sem lista de exceções pra manter.
+
+---
+
 ## 13. Mapas da Biblioteca: o automático e os seus
 
 A aba "Mapa" da Biblioteca é uma LISTA, igual à de notas. O primeiro item é o
