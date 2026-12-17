@@ -46,11 +46,25 @@ mais as varreduras ativas descritas em "Varreduras" abaixo.
 ## 5. Tokens de urgência (fonte única)
 
 - Urgência de prazo vem de **tokens únicos**, não de cores locais soltas:
-  `src/lib/urgency.ts` — `vencido` (alerta/vermelho), `proximo` (âmbar), `ok`
-  (neutro), com limiar default configurável por contexto (ex.: 48h GIG/prep,
-  7 dias confirmações de festa).
-- Ao renderizar um prazo, use `urgencyOf(date, { doneOrResolved, horizonDays })` +
-  `urgencyClass(u)` em vez de recalcular datas e escolher cores na mão.
+  `src/lib/urgency.ts` — `urgencyLevel(date, kind)` devolve `overdue`
+  (`text-urgent-overdue`), `soon` (`text-urgent-soon`) ou `ok` (neutro, sem cor).
+  São **3 níveis de propósito**: a pessoa age quando estourou ou está perto;
+  "faltam 6 dias" x "faltam 8" é ruído, e colorir tudo mata o sinal.
+- O limiar vem do `kind`, não do call site: `event` = 7 dias (algo que
+  **acontece** na data — GIG, festa, aula), `deadline` = 48 h (algo que **vence**
+  na data — tarefa, OKR, ação de mkt, confirmação, prazo de faixa). Escolher o
+  kind errado é o erro comum: data de publicação é `event`, prazo interno é
+  `deadline`.
+- Ao renderizar um prazo, use `<UrgencyMark>` (`@/components/ui/urgency-mark`),
+  que já traz o ícone junto — **cor nunca é o único canal** (WCAG 1.4.1) —, ou
+  `urgencyTextClass`/`urgencyClass` quando só a classe serve. Nunca recalcular
+  datas e escolher cor na mão.
+- Item já resolvido (GIG Concluída/Cancelada, festa Realizada, aula não Agendada)
+  **não sinaliza**: passa `null` / `settled` em vez de pintar o passado de vermelho.
+- O companion mobile tem uma **cópia deliberada** em `mobile/src/lib/urgency.ts`:
+  é um app Vite separado e o deploy dele só dispara em mudanças sob `mobile/**`
+  (`.github/workflows/deploy-pwa.yml`), então importar o arquivo do desktop faria
+  o limiar mudar sem republicar o PWA. Mexeu num limiar, **mexa nos dois**.
 
 ## 6. Fonte única de verdade
 
@@ -402,8 +416,11 @@ página. Montar a mão em outro lugar duplica a regra e apodrece.
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes
   pequenos (um módulo por commit): GIGs, Produção Musical, Aulas, Conteúdo,
   Reuniões, Configurações. Manter na tela apenas mensagens de estado/segurança.
-- **A.2 — urgência**: substituir cores/limiares locais pelos tokens de
-  `src/lib/urgency.ts` em tarefas (desktop e mobile), prep/debrief de GIGs,
-  confirmações/formalidades de festas e peças/ações de marketing.
+- **A.2 — urgência**: ✅ concluída. Desktop já consome `urgencyLevel` em tarefas,
+  GIGs, festas (confirmações/checklists) e marketing; o mobile passou a consumir
+  `mobile/src/lib/urgency.ts` com os mesmos limiares (antes pintava evento a ≤2
+  dias contra 7 do desktop — a mesma GIG daqui a 5 dias era âmbar no PC e neutra
+  no celular). Regras em §5; o que sobrou de vermelho/âmbar no `src` é categoria
+  (linha do tempo, Foco) ou estado (badge de não-salvo), não prazo.
 - **A.3 — salvamento**: garantir autosave ou aviso de não-salvo nos modais listados
   em §7.
