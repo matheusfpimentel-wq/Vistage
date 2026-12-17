@@ -22,6 +22,7 @@ import type {
   PartyMarketingAction,
   RiderTemplate,
   PartySeries,
+  SeriesOverview,
   PartySeriesCreateInput,
   PartySeriesUpdateInput,
 } from "./types";
@@ -604,6 +605,10 @@ export async function initDefaultStages(partyId: number): Promise<void> {
 const SERIES_COLS = [
   "name", "slug", "conceito", "posicionamento", "publico_alvo",
   "identidade_visual", "tom_mensagem", "archived_at",
+  // v194 — os dados da marca. Lista FIXA: esquecer uma coluna aqui faz o update
+  // silenciosamente ignorar o campo (foi o defeito do updateSupplier).
+  "home_venue_id", "frequency", "typical_capacity", "typical_ticket",
+  "typical_start", "instagram", "status", "notes",
 ];
 
 export async function listPartySeries(includeArchived = false): Promise<PartySeries[]> {
@@ -651,6 +656,102 @@ export async function archivePartySeries(id: number): Promise<void> {
   const db = getDb();
   await db.execute("UPDATE party_series SET archived_at = $1 WHERE id = $2", [nowISO(), id]);
   emitDataChanged();
+}
+
+/**
+ * Séries + o que se lê delas de relance (edições, próxima/última data, público
+ * médio). Subconsultas em vez de GROUP BY pra cada número ter o SEU filtro —
+ * a próxima data só olha o futuro, a média só as edições que têm público.
+ */
+export async function listSeriesOverview(includeArchived = false): Promise<SeriesOverview[]> {
+  const db = getDb();
+  return db.select<SeriesOverview[]>(
+    `SELECT s.*, v.name AS home_venue_name,
+            (SELECT COUNT(*) FROM parties p WHERE p.series_id = s.id) AS editions_count,
+            (SELECT MIN(p.date) FROM parties p
+               WHERE p.series_id = s.id AND p.date IS NOT NULL
+                 AND p.date >= date('now','localtime')) AS next_date,
+            (SELECT MAX(p.date) FROM parties p
+               WHERE p.series_id = s.id AND p.date IS NOT NULL
+                 AND p.date < date('now','localtime')) AS last_date,
+            (SELECT AVG(p.actual_attendance) FROM parties p
+               WHERE p.series_id = s.id AND p.actual_attendance IS NOT NULL) AS avg_attendance
+       FROM party_series s
+       LEFT JOIN venues v ON v.id = s.home_venue_id
+      ${includeArchived ? "" : "WHERE s.archived_at IS NULL"}
+      ORDER BY s.name COLLATE NOCASE`
+  );
+}
+
+export type SeriesCandidate = {
+  /** Nome da marca que se repete. */
+  name: string;
+  /** Festas avulsas com esse nome (0 quando veio só do autocomplete antigo). */
+  editions: number;
+};
+
+/**
+ * O que dá pra importar: festas avulsas cujo nome se repete e nomes guardados
+ * em recurring_fests (o autocomplete antigo). Quem já virou série não aparece.
+ */
+export async function seriesImportCandidates(): Promise<SeriesCandidate[]> {
+  const db = getDb();
+  const fromParties = await db.select<{ name: string; editions: number }[]>(
+    `SELECT p.title AS name, COUNT(*) AS editions
+       FROM parties p
+      WHERE p.series_id IS NULL AND TRIM(COALESCE(p.title, '')) <> ''
+        AND NOT EXISTS (SELECT 1 FROM party_series s WHERE lower(s.name) = lower(p.title))
+      GROUP BY lower(p.title)
+      ORDER BY COUNT(*) DESC, p.title COLLATE NOCASE`
+  );
+  const fromFests = await db.select<{ name: string }[]>(
+    `SELECT f.name FROM recurring_fests f
+      WHERE NOT EXISTS (SELECT 1 FROM party_series s WHERE lower(s.name) = lower(f.name))
+        AND NOT EXISTS (SELECT 1 FROM parties p
+                         WHERE p.series_id IS NULL AND lower(p.title) = lower(f.name))
+      ORDER BY f.name COLLATE NOCASE`
+  );
+  return [...fromParties, ...fromFests.map((f) => ({ name: f.name, editions: 0 }))];
+}
+
+/**
+ * Importa uma marca: cria a série a partir da festa mais antiga com aquele nome
+ * (puxando o DNA da Ideação, via transformPartyIntoSeries) e traz as OUTRAS
+ * festas de mesmo nome como edições numeradas em ordem cronológica. Sem festa
+ * nenhuma (nome vindo do autocomplete), cria a série vazia.
+ *
+ * `COALESCE(edition_number, …)` de propósito: edição já numerada à mão mantém o
+ * número — importar é juntar, não renumerar o que a pessoa decidiu.
+ */
+export async function importSeriesFromName(name: string): Promise<number> {
+  const db = getDb();
+  const parties = await db.select<{ id: number; date: string | null }[]>(
+    `SELECT id, date FROM parties
+      WHERE series_id IS NULL AND lower(COALESCE(title, '')) = lower($1)
+      ORDER BY date IS NULL, date, id`,
+    [name]
+  );
+  if (parties.length === 0) {
+    const id = await createPartySeries({
+      name,
+      slug: null,
+      conceito: null,
+      posicionamento: null,
+      publico_alvo: null,
+      identidade_visual: null,
+      tom_mensagem: null,
+    });
+    return id;
+  }
+  const seriesId = await transformPartyIntoSeries(parties[0].id, name);
+  for (let i = 1; i < parties.length; i++) {
+    await db.execute(
+      "UPDATE parties SET series_id = $1, edition_number = COALESCE(edition_number, $2) WHERE id = $3",
+      [seriesId, i + 1, parties[i].id]
+    );
+  }
+  emitDataChanged();
+  return seriesId;
 }
 
 /** Edições de uma série, ordenadas por número e depois data. */

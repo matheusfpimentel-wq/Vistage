@@ -1,8 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch T (menus — ocultar passou a valer no dock/rail, Calendário nos três menus, dock sem faixa e marca com waveform; Dashboard virou GRADE configurável de 6 colunas com modo de edição no botão direito, cards arrastáveis, largura/altura por card e tipos novos — countdown, link, título, separador, tarefa, próximas tarefas, próximos compromissos, resumo de ideias e foto).
-Antes: Batch S (Pessoas com o contrato das tabelas e filtros em menu); Batch R (Notion auto-recuperando o database que sumiu); Batch Q (tabelas, Venues, Calendário autônomo, Dashboard).
+Última atualização: Batch U (Biblioteca — a aba Mapa virou uma LISTA de mapas, com o mapa automático das notas no topo e, abaixo, mapas montados à mão com cards de qualquer entidade, nota ou texto livre, cores e conectores com tipo e rótulo [v193]; Venues ganhou a aba FESTAS, onde a marca recorrente (party_series) se cadastra com casa habitual, periodicidade, público e ticket típicos, e importa as festas avulsas de mesmo nome como edições [v194]).
+Antes: Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database); Batch Q (tabelas, Venues, Calendário, Dashboard).
 
 ---
 

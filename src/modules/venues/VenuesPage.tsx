@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Building2, LayoutGrid, List, Loader2, Map, Plus } from "lucide-react";
+import { Building2, LayoutGrid, List, Loader2, Map, Plus, Repeat } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { SeriesView } from "./views/SeriesView";
 
 const VenueMap = lazy(() =>
   import("./VenueMap").then((m) => ({ default: m.VenueMap }))
@@ -45,7 +46,7 @@ import { cn } from "@/lib/utils";
 import { ModuleToolbar } from "@/components/shared/ModuleToolbar";
 import { ViewToggle } from "@/components/shared/ViewToggle";
 
-type ViewMode = "cards" | "list" | "map";
+type ViewMode = "cards" | "list" | "map" | "festas";
 
 // Prefixo `vistage.cols.` = chave PORTÁTIL: o agrupamento escolhido viaja no
 // .vistage e volta ao abrir o documento noutra máquina.
@@ -274,14 +275,21 @@ export function VenuesPage() {
   return (
     <div className="space-y-4">
       <ModuleToolbar
-        primaryAction={{ label: "Novo venue", icon: Plus, onClick: openCreate }}
-        search={{
-          value: filters.search ?? "",
-          onChange: (v) => setFilters((f) => ({ ...f, search: v })),
-          placeholder: "Buscar venue, dono, notas…",
-        }}
-        filtersActiveCount={countActiveVenueFilters(filters)}
+        primaryAction={
+          view === "festas" ? undefined : { label: "Novo venue", icon: Plus, onClick: openCreate }
+        }
+        search={
+          view === "festas"
+            ? undefined
+            : {
+                value: filters.search ?? "",
+                onChange: (v) => setFilters((f) => ({ ...f, search: v })),
+                placeholder: "Buscar venue, dono, notas…",
+              }
+        }
+        filtersActiveCount={view === "festas" ? 0 : countActiveVenueFilters(filters)}
         filters={
+          view === "festas" ? undefined : (
           <>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
@@ -405,6 +413,7 @@ export function VenuesPage() {
               </div>
             </div>
           </>
+          )
         }
         leftControls={
           <>
@@ -428,17 +437,20 @@ export function VenuesPage() {
               { value: "cards", label: "Cards", icon: LayoutGrid },
               { value: "list", label: "Lista", icon: List },
               { value: "map", label: "Mapa", icon: Map },
+              { value: "festas", label: "Festas", icon: Repeat },
             ]}
             value={view}
             onChange={setView}
           />
           </>
         }
-        resultCount={venues.length}
+        resultCount={view === "festas" ? undefined : venues.length}
         resultLabel="venues"
       />
 
-      {view === "map" ? (
+      {view === "festas" ? (
+        <SeriesView venues={venues} />
+      ) : view === "map" ? (
         <Suspense
           fallback={
             <div className="flex h-64 items-center justify-center text-muted-foreground gap-2">

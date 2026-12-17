@@ -32,6 +32,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { RichNoteEditor } from "../components/RichNoteEditor";
 import { NoteMindMap } from "../components/NoteMindMap";
+import { Mapas } from "./Mapas";
 import { Button } from "@/components/ui/button";
 import { InfoHint } from "@/components/ui/tooltip";
 import { toast } from "@/components/ui/toaster";
@@ -249,42 +250,38 @@ export function Conhecimento() {
             <Network className="h-3.5 w-3.5" /> Mapa
           </button>
         </div>
-        {view === "mapa" && (
-          <InfoHint>
-            Arraste os nós pra organizar; a posição fica salva. Puxe pela alça (bolinha à
-            direita do nó) até outra nota pra criar uma ligação. Clique num nó pra abrir a nota.
-            As setas tracejadas vêm dos [[wikilinks]] do texto; as sólidas você desenhou aqui e
-            têm "×" pra remover.
-          </InfoHint>
-        )}
       </div>
 
       {view === "mapa" ? (
-        <NoteMindMap
-          nodes={graph.nodes}
-          edges={graph.edges}
-          selectedId={selectedId}
-          onSelect={(id) => {
-            setSelectedId(id);
-            setView("notas");
-          }}
-          onMove={(id, x, y) => void setNoteGraphPos(id, x, y)}
-          onCreateLink={async (s, t) => {
-            try {
-              await addManualLink(s, t);
-              await loadGraph();
-            } catch (e) {
-              toast.error(`Não consegui ligar as notas: ${String(e)}`);
-            }
-          }}
-          onDeleteLink={async (s, t) => {
-            try {
-              await removeManualLink(s, t);
-              await loadGraph();
-            } catch (e) {
-              toast.error(`Não consegui remover a ligação: ${String(e)}`);
-            }
-          }}
+        <Mapas
+          noteMap={
+            <NoteMindMap
+              nodes={graph.nodes}
+              edges={graph.edges}
+              selectedId={selectedId}
+              onSelect={(id) => {
+                setSelectedId(id);
+                setView("notas");
+              }}
+              onMove={(id, x, y) => void setNoteGraphPos(id, x, y)}
+              onCreateLink={async (s, t) => {
+                try {
+                  await addManualLink(s, t);
+                  await loadGraph();
+                } catch (e) {
+                  toast.error(`Não consegui ligar as notas: ${String(e)}`);
+                }
+              }}
+              onDeleteLink={async (s, t) => {
+                try {
+                  await removeManualLink(s, t);
+                  await loadGraph();
+                } catch (e) {
+                  toast.error(`Não consegui remover a ligação: ${String(e)}`);
+                }
+              }}
+            />
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[260px_1fr]">

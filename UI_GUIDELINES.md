@@ -268,6 +268,60 @@ botão direito em QUALQUER página → "Adicionar link na página inicial"
 
 ---
 
+## 13. Mapas da Biblioteca: o automático e os seus
+
+A aba "Mapa" da Biblioteca é uma LISTA, igual à de notas. O primeiro item é o
+**mapa das notas** — ele se monta sozinho a partir dos `[[wikilinks]]`, não tem
+tabela e não se edita a não ser puxando ligações. Abaixo dele vêm os **mapas
+montados à mão**, cada um um documento próprio (`knowledge_maps`).
+
+- **Uma lista só, não duas abas.** "Mapa" é uma coisa só pra quem usa; separar
+  obrigaria a lembrar em qual aba aquele mapa estava.
+- **O card é polimórfico** (`kind` + `entity_id`, sem FK), como `task_links` e
+  `document_links`: entidade de qualquer módulo, nota, ou texto livre. A lista de
+  tipos vem de `src/lib/entityLinks.ts` — ponto único; quem acrescentar um tipo
+  lá ganha o card de graça.
+- **O rótulo é cacheado de propósito.** Apagar a GIG não pode esvaziar o mapa
+  pela metade: o card continua com o nome que tinha. Para o caso oposto (a
+  entidade foi RENOMEADA), existe "Atualizar nomes", explícito e manual.
+- **Botão direito é o verbo.** No vão adiciona card, no card edita/pinta/remove,
+  no conector troca tipo, rótulo e cor. Sem modo de edição: um mapa só existe pra
+  ser mexido.
+- **A linha para na BORDA do card**, não num raio fixo. Com raio fixo a ponta da
+  seta cai dentro do retângulo e some atrás dele — os cards são desenhados depois
+  das linhas. O rótulo do conector só aparece quando sobra traço pra ele (>64px),
+  senão a pastilha tapa justamente o tipo do traço que ela deveria explicar.
+- **O alvo de clique do conector é uma faixa transparente de 14px** sobre o traço
+  de 2px. Acertar 2px com o mouse é sofrimento.
+- **Duplicar reescreve os ids.** "Salvar como um novo" copia cards e conectores;
+  sem remapear origem/destino a cópia sairia ligada aos nós do original.
+
+---
+
+## 14. Marca × edição: a festa recorrente mora em dois lugares
+
+`party_series` é a MARCA durável (Caliente, Súbete); `parties` são as EDIÇÕES.
+A mesma entidade aparece em dois módulos, e isso é de propósito:
+
+- **Venues → aba Festas**: onde a marca se CADASTRA e se descreve — casa
+  habitual, periodicidade, público e ticket típicos, abertura, situação, mais o
+  DNA (conceito, posicionamento, público-alvo, identidade, tom).
+- **Festas**: onde cada EDIÇÃO acontece — orçamento, runsheet, ingressos, P&L.
+
+Quem duplicar cadastro de marca em Festas quebra a fonte única.
+
+- **Importar junta, não renumera.** Festas avulsas de mesmo nome viram edições
+  de uma marca só, numeradas por data, mas `COALESCE(edition_number, …)` mantém
+  o número que a pessoa já tinha posto à mão.
+- **`home_venue_id` é `ON DELETE SET NULL`**: a casa fecha, a marca fica.
+- **Arquivar ≠ excluir.** A marca sai da lista e as edições seguem em Festas com
+  tudo que têm — por isso `archived_at`, não `DELETE`.
+- **Lista fixa de colunas (`SERIES_COLS`) é zona de defeito**: esquecer uma
+  coluna nova ali faz o update ignorar o campo em silêncio, que foi exatamente o
+  defeito do `updateSupplier`. Coluna nova em `party_series` → linha nova ali.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes

@@ -121,6 +121,10 @@ const TABLES = [
   "document_links",          // drive_document_id → drive_documents
   "document_groups",         // Documentos — grupos locais (não toca no Drive)
   "document_group_members",  // drive_file_id (PK) → group_id → document_groups (CASCADE)
+  // Mapas montados a mao (o mapa automatico das notas nao tem tabela — vem de note_links).
+  "knowledge_maps",
+  "knowledge_map_nodes",     // map_id → knowledge_maps (CASCADE); entity_id e polimorfico (sem FK)
+  "knowledge_map_edges",     // map_id → knowledge_maps; source/target → knowledge_map_nodes
   // ── Produtividade (rituais) ────────────────────────────────────────────────
   "priorities",              // Top 3 do dia/semana — task_id → tasks (anulável, DEFERRED_FK)
   "journal_entries",         // reflexão do dia/semana (sem deps)
