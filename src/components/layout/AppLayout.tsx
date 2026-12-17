@@ -234,11 +234,16 @@ export function AppLayout() {
         </main>
         {/* Dock no rodapé — o mesmo rail, deitado, FLUTUANDO sobre o conteúdo
             (absolute, não mais um irmão que empurra o <main>). O preço é o
-            conteúdo embaixo dele, pago pelo `md:pb-28` acima. Translúcido com
-            desfoque: deixa ver que há página por baixo sem competir com os
-            ícones por legibilidade. */}
+            conteúdo embaixo dele, pago pelo `md:pb-28` acima.
+            SEM faixa: nada de fundo, borda ou desfoque aqui. Cada tile já tem o
+            próprio vidro, e a faixa por trás virava uma barra clara atravessando
+            a tela inteira — o que se queria era só os botões no rodapé.
+            `pointer-events-none` na moldura porque ela cobre a largura toda: com
+            fundo nenhum, uma faixa invisível ainda roubaria o clique do que está
+            embaixo. Quem recebe clique é o tile (`pointer-events-auto` no
+            SidebarRail). */}
         {sidebarLayout === "bottom" && (
-          <div className="absolute inset-x-0 bottom-0 z-30 hidden border-t bg-background/70 backdrop-blur-md md:block">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 hidden md:block">
             <SidebarRail orientation="horizontal" />
           </div>
         )}

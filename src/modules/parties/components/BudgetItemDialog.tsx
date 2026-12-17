@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
+import { onEnterSave } from "@/lib/formEnter";
 import { cn } from "@/lib/utils";
 import {
   categoriesForKind,
@@ -217,7 +218,11 @@ export function BudgetItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Enter salva, como em todos os outros formulários do app
+          (`onEnterSave`, 21 diálogos). Este era o único de Festas que tinha
+          ficado de fora: digitar o valor e apertar Enter não fazia nada, e a
+          pessoa precisava ir de mouse até "Adicionar". */}
+      <DialogContent className="sm:max-w-lg" onKeyDown={onEnterSave(() => void handleSave())}>
         <DialogHeader>
           <DialogTitle>{item ? "Editar item" : "Novo item"}</DialogTitle>
         </DialogHeader>

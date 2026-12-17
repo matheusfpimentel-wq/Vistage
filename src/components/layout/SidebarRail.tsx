@@ -23,6 +23,7 @@ import {
   NAV_ORDER_CHANGED,
   type NavItem,
 } from "@/lib/nav";
+import { useHiddenModules } from "@/lib/moduleVisibility";
 import { highlightSwatch, useNavHighlights } from "@/lib/navHighlight";
 import { useNavContextMenu } from "./navContextMenu";
 
@@ -76,12 +77,21 @@ export function SidebarRail({
     return () => window.removeEventListener(NAV_ORDER_CHANGED, reload);
   }, [reload]);
 
-  // Lista achatada (Dashboard + grupos) com separadores entre os grupos.
-  const fixedHead = nav.filter((i) => i.fixed && i.to === "/");
+  // Ocultar é um filtro de SUPERFÍCIE: vale aqui igual ao menu clássico. Sem
+  // isto, "Ocultar" escondia o item no clássico e o deixava de pé no rail e no
+  // dock — o mesmo módulo sumia num lugar e ficava no outro.
+  const hidden = useHiddenModules();
+  const visible = (i: NavItem) => !hidden.has(i.to);
+
+  // Lista achatada (fixos + grupos) com separadores entre os grupos.
+  // TODOS os fixos entram, não só o Dashboard: o Calendário também é `fixed`
+  // (não pertence a grupo nenhum, de propósito) e o filtro antigo
+  // `i.fixed && i.to === "/"` o deixava de fora, fazendo a agenda existir só no
+  // menu clássico.
   const rows: Row[] = [];
-  fixedHead.forEach((item) => rows.push({ kind: "item", item }));
+  nav.filter((i) => i.fixed && visible(i)).forEach((item) => rows.push({ kind: "item", item }));
   NAV_GROUP_ORDER.forEach((g) => {
-    const group = nav.filter((i) => i.group === g);
+    const group = nav.filter((i) => i.group === g && visible(i));
     if (group.length === 0) return;
     if (rows.length > 0) rows.push({ kind: "sep" });
     group.forEach((item) => rows.push({ kind: "item", item }));
@@ -380,7 +390,11 @@ export function SidebarRail({
             ele esconde o menu, e reabrir devolve o modo que você escolheu. */}
         <div
           className={cn(
-            "flex shrink-0 items-center",
+            // `pointer-events-auto`: no dock a moldura é pointer-events-none
+            // (faixa invisível não pode roubar clique do módulo), então quem
+            // recebe clique precisa reativar — este bloco tem o botão de
+            // retrair, que ficaria morto sem isto.
+            "pointer-events-auto flex shrink-0 items-center",
             H ? "flex-row pl-1 pr-3" : "flex-col pb-3 pt-1"
           )}
         >
