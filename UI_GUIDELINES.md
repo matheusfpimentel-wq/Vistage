@@ -322,6 +322,31 @@ Quem duplicar cadastro de marca em Festas quebra a fonte única.
 
 ---
 
+## 15. Marca: uma principal, várias versões
+
+Logotipo e isótipo não são UM arquivo — são horizontal, empilhado, monocromático
+branco, monocromático preto, reduzido. Como isso mora no Vistage:
+
+- **A principal continua sozinha** em `logo_path` / `isotype_path`. É ela que o
+  resto do app lê (o companion mobile puxa o isótipo em `mobileSync`), e é por
+  isso que ela **não** virou lista: fonte única (§6). As outras moram em
+  `artist_identity.mark_versions` (JSON `[{ mark, path, label, bg }]`).
+- **Promover troca de lugar, não apaga.** "Tornar principal" manda a antiga de
+  volta pra tira como versão. Substituir em silêncio o arquivo que estava em uso
+  seria perda silenciosa.
+- **Fundo é dado da versão, não do tema.** Uma marca monocromática branca some
+  em card claro, e clarear o tema não resolve: quem é claro é o arquivo. Por
+  isso cada versão guarda `bg` (auto / claro / escuro / xadrez), com **xadrez de
+  padrão** — é como todo editor mostra transparência e lê igual nos dois temas.
+- **Excluir versão confirma** (§9): apaga o arquivo do disco, desfazer não
+  traria os bytes de volta.
+- **Bytes viajam ou não existem.** `mark_versions` é coluna de objetos com
+  caminho: sem a entrada em `FILE_PATH_JSON_OBJECT_COLS` (`src/lib/backup.ts`),
+  o `.vistage` levaria o caminho e deixaria o arquivo pra trás — mesma armadilha
+  que já pegou a galeria e as fontes.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes

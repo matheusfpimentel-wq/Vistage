@@ -29,6 +29,7 @@ const WATCHED = [
   "knowledge_maps",
   "knowledge_map_nodes",
   "knowledge_map_edges",
+  "artist_identity",
 ];
 
 /**
@@ -84,6 +85,27 @@ async function seedMaps(): Promise<void> {
   );
 }
 
+/**
+ * Identidade com VERSÕES de marca. A linha é id = 1 (CHECK), e o que importa
+ * aqui é `mark_versions`: coluna JSON de objetos com caminho. Uma coluna que
+ * some no round-trip levaria junto todas as versões alternativas do logo — e,
+ * como a tabela existe desde sempre, nada no teste acusaria a falta se ela
+ * ficasse vazia.
+ */
+async function seedIdentity(): Promise<void> {
+  const db = getDb();
+  await db.execute(
+    `INSERT INTO artist_identity (id, artist_name, socials, palette, mark_versions)
+     VALUES (1, 'Vistage', '[]', '[]', $1)`,
+    [
+      JSON.stringify([
+        { mark: "logo", path: "/u/uploads/identity/logo/h-branco.png", label: "Horizontal branco", bg: "escuro" },
+        { mark: "isotype", path: "/u/uploads/identity/isotype/reduzido.png", label: "Reduzido", bg: "xadrez" },
+      ]),
+    ]
+  );
+}
+
 async function snapshot(tables: string[]): Promise<Record<string, unknown[]>> {
   const db = getDb();
   const out: Record<string, unknown[]> = {};
@@ -107,6 +129,7 @@ describe("backup round-trip", () => {
       await runMigrations(getDb()); // schema atual, como no app
       await seedWishes();
       await seedMaps();
+      await seedIdentity();
       before = await snapshot(WATCHED);
       expect((before.equipment as { name: string }[]).length).toBe(3);
       // Sem linha aqui, a tabela nova entraria no backup vazia e esquecê-la em
@@ -148,6 +171,7 @@ describe("backup round-trip", () => {
       const db = getDb();
       await runMigrations(db);
       await seedMaps();
+      await seedIdentity();
       const backup = await buildBackupData();
       const before = await countRows(WATCHED);
 
@@ -171,6 +195,7 @@ describe("backup round-trip", () => {
       await runMigrations(getDb());
       await seedWishes();
       await seedMaps();
+      await seedIdentity();
       backup = await buildBackupData();
     } finally {
       a.close();

@@ -20,7 +20,7 @@ Leia antes de codar: `STATE.md` (estado do projeto), `UI_GUIDELINES.md` (regras 
 5. Ao fechar: `tsc` + build limpos, teste manual do fluxo crítico e **STATE.md atualizado**.
 
 ## Migrations e dados (zona crítica)
-- Migrations vivem em `src/lib/migrations.ts`, versionadas e **aditivas** (versão mais alta neste clone: **v189** — confira sempre em `_migrations`). Nunca editar migration antiga: criar nova. Reversível quando viável; jamais quebrar dados existentes.
+- Migrations vivem em `src/lib/migrations.ts`, versionadas e **aditivas** (versão mais alta neste clone: **v195** — confira sempre em `_migrations`). Nunca editar migration antiga: criar nova. Reversível quando viável; jamais quebrar dados existentes.
 - **Toda tabela nova** deve ser registrada em `buildBackupData`/`restoreBackup` (`src/lib/backup.ts`), na limpeza de documento (`src/lib/document.ts`) e no export CSV. Tabela fora do backup = perda **silenciosa** de dados = 🔴 crítico.
 - Vínculos automáticos entre módulos são **idempotentes** (IDs em colunas como `task_id`, `content_ids[]`).
 

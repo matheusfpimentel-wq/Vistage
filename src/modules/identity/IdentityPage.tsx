@@ -56,6 +56,7 @@ import {
 import { toast } from "@/components/ui/toaster";
 import { confirmDialog } from "@/components/ui/confirm";
 import { AttachmentField } from "@/components/shared/AttachmentField";
+import { MarkVersions } from "./components/MarkVersions";
 import { open as openShell } from "@tauri-apps/plugin-shell";
 import {
   createTemplate,
@@ -140,6 +141,7 @@ export function IdentityPage() {
         socials: i.socials,
         logo_path: i.logo_path,
         isotype_path: i.isotype_path,
+        mark_versions: i.mark_versions,
         presskit_path: i.presskit_path,
         presskit_link: i.presskit_link,
         brand_manual_path: i.brand_manual_path,
@@ -181,6 +183,7 @@ export function IdentityPage() {
         socials: identity.socials,
         logo_path: identity.logo_path,
         isotype_path: identity.isotype_path,
+        mark_versions: identity.mark_versions,
         presskit_path: identity.presskit_path,
         presskit_link: identity.presskit_link,
         brand_manual_path: identity.brand_manual_path,
@@ -299,22 +302,44 @@ export function IdentityPage() {
                     avatar, favicon e marca d'água. `fit="contain"` nos dois —
                     com o recorte padrão, marca com área de respiro aparecia
                     cortada em cima. */}
-                <AttachmentField
-                  label="Isótipo"
-                  value={identity.isotype_path}
-                  onChange={(v) => set("isotype_path", v)}
-                  subdir="identity/isotype"
-                  variant="image"
-                  fit="contain"
-                />
-                <AttachmentField
-                  label="Logotipo"
-                  value={identity.logo_path}
-                  onChange={(v) => set("logo_path", v)}
-                  subdir="identity/logo"
-                  variant="image"
-                  fit="contain"
-                />
+                <div className="space-y-2">
+                  <AttachmentField
+                    label="Isótipo"
+                    value={identity.isotype_path}
+                    onChange={(v) => set("isotype_path", v)}
+                    subdir="identity/isotype"
+                    variant="image"
+                    fit="contain"
+                  />
+                  <MarkVersions
+                    mark="isotype"
+                    markLabel="Isótipo"
+                    principal={identity.isotype_path}
+                    onPrincipalChange={(v) => set("isotype_path", v)}
+                    versions={identity.mark_versions}
+                    onVersionsChange={(v) => set("mark_versions", v)}
+                    subdir="identity/isotype"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <AttachmentField
+                    label="Logotipo"
+                    value={identity.logo_path}
+                    onChange={(v) => set("logo_path", v)}
+                    subdir="identity/logo"
+                    variant="image"
+                    fit="contain"
+                  />
+                  <MarkVersions
+                    mark="logo"
+                    markLabel="Logotipo"
+                    principal={identity.logo_path}
+                    onPrincipalChange={(v) => set("logo_path", v)}
+                    versions={identity.mark_versions}
+                    onVersionsChange={(v) => set("mark_versions", v)}
+                    subdir="identity/logo"
+                  />
+                </div>
               </div>
               {/* Documentos lado a lado — compactos, mesma altura. */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

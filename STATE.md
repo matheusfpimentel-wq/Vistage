@@ -1,8 +1,8 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch U (Biblioteca — a aba Mapa virou uma LISTA de mapas, com o mapa automático das notas no topo e, abaixo, mapas montados à mão com cards de qualquer entidade, nota ou texto livre, cores e conectores com tipo e rótulo [v193]; Venues ganhou a aba FESTAS, onde a marca recorrente (party_series) se cadastra com casa habitual, periodicidade, público e ticket típicos, e importa as festas avulsas de mesmo nome como edições [v194]).
-Antes: Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database); Batch Q (tabelas, Venues, Calendário, Dashboard).
+Última atualização: Batch V (Identidade — logotipo e isótipo agora aceitam VÁRIAS versões: a principal segue em logo_path/isotype_path, as outras (horizontal, empilhada, monocromática, reduzida) vão pra artist_identity.mark_versions com rótulo e fundo de miniatura próprio, e qualquer uma pode virar principal sem perder a antiga [v195]).
+Antes: Batch U (mapas da Biblioteca e Venues com as festas recorrentes); Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database).
 
 ---
 
@@ -63,7 +63,7 @@ lazy-loaded em `src/App.tsx`. Sidebar em `src/components/layout/Sidebar.tsx`.
 | Insights | `/insights` | **(Batch L)** Pool unificado de aprendizados (v_insights VIEW). Feed cronológico com filtro por fonte (GIG/Track/Festa/Ideia), busca full-text com highlight, expand/colapso de conteúdo longo, KPI chips por fonte, exportar TXT |
 | Festas | `/festas` | **(Batch K)** Produção de eventos próprios. CRUD de festas com status (Planejando/Confirmada/Realizada/Cancelada). Tabs: Info (título, data, venue, capacidade, preços), Lineup (DJs escalados N:N com CRM + patrocinadores), Custos (inline), Notas. Auto-gera 4 tarefas ao confirmar festa. KPIs: próximas, realizadas, receita estimada. Views cards e lista. Integrado em busca Ctrl+K e backup/CSV |
 | Ideias | `/ideias` | Quick Capture (Ctrl+I) com modo Brain Dump, 3 visualizações (mural/kanban/lista), conversão pra Tarefa (60d) ou Conteúdo |
-| Identidade Artística | `/identidade` | Nome, biografia, **paleta livre de cores**, redes sociais (14 opções), logo/isótipo/presskit, abas Flyers (auto das GIGs) e Templates |
+| Identidade Artística | `/identidade` | Nome, biografia, **paleta livre de cores**, redes sociais (14 opções), logo/isótipo/presskit, **versões alternativas de logo e isótipo** (rótulo, fundo de miniatura e "tornar principal"), abas Flyers (auto das GIGs) e Templates |
 | Tarefas | `/tarefas` | Lista + Kanban, subtarefas, prioridade, filtros chip (Hoje/Semana/Atrasadas). **(Batch N)** Recorrência Semanal/Mensal — ao concluir, duplica tarefa com due_date deslocada. **(Batch Q)** `?new=1&data=` e `?open=<id>` |
 | Calendário | `/calendario` | **(Batch Q)** Módulo próprio, fixo logo abaixo do Dashboard. Mês inteiro com GIGs, festas, aulas, reuniões, tarefas, conteúdo (publicação + 3 etapas), fechamento de OKR e lançamentos do Financeiro; chips ligam/desligam cada fonte (salvo no documento). Clique no dia abre o painel do dia; botão direito cria qualquer tipo JÁ com aquela data |
 | Revisão Semanal | `/revisao` | **(Batch N→O)** KPIs da semana, checklist interativo persistido (6 itens com links), lista de foco, alertas, mini-OKRs, highlights, 5 perguntas de reflexão |
