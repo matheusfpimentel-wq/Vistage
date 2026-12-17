@@ -1,36 +1,24 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { useCardShape } from "@/lib/cardShape";
-import { PointedPanel } from "./pointed-panel";
 
 /**
- * O card do app. O FORMATO é global (`vistage.profile.cardShape`): no padrão é
- * o painel de vidro de cantos arredondados; em "ponta", o mesmo conteúdo sai
- * num contorno de linhas curvas com o vértice à vista.
+ * O card do app: o painel de vidro de cantos arredondados.
  *
- * A troca mora aqui, e não em quem usa, pra valer nos ~40 cards que já existem
- * sem reescrever nenhum — era a única forma de "testar no dashboard" sem
- * duplicar componente.
+ * Já teve um formato alternativo global ("ponta", linhas curvas com o vértice à
+ * vista), testável pelo menu do Dashboard. Não funcionou na prática e foi
+ * removido junto com o `PointedPanel` e o `cardShape` — se um dia voltar, volta
+ * aqui dentro, porque é este componente que todos os ~40 cards usam.
  */
 export const Card = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => {
-  const shape = useCardShape();
-  if (shape === "ponta") {
-    return <PointedPanel ref={ref} className={className} {...props} />;
-  }
-  return (
-    <div
-      ref={ref}
-      className={cn(
-        "glass-panel text-card-foreground",
-        className
-      )}
-      {...props}
-    />
-  );
-});
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn("glass-panel text-card-foreground", className)}
+    {...props}
+  />
+));
 Card.displayName = "Card";
 
 export const CardHeader = React.forwardRef<

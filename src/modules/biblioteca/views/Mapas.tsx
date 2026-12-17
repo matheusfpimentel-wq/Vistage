@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Copy, FileText, Map as MapIcon, Network, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, FileText, Map as MapIcon, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InfoHint } from "@/components/ui/tooltip";
 import { toast } from "@/components/ui/toaster";
@@ -33,26 +33,23 @@ import {
   type MapNode,
 } from "../mapsApi";
 
-// A aba "Mapa" da Biblioteca: uma LISTA de mapas, igual à de notas. O primeiro
-// é o mapa automático das notas (derivado dos [[wikilinks]], sem tabela — vem
-// pronto de fora, por `noteMap`); abaixo dele, os mapas montados à mão.
+// A aba "Mapa" da Biblioteca: uma LISTA dos mapas montados à mão, igual à de
+// notas. Já teve, no topo, um mapa automático das notas (derivado dos
+// [[wikilinks]]) — foi removido a pedido do dono: não era usado.
 //
-// Por que uma lista só: "mapa" é uma coisa só na cabeça de quem usa. Separar em
-// duas abas obrigaria a lembrar em qual delas aquele mapa estava.
+// `current` é o id do mapa aberto, "" quando não há nenhum.
 
-const AUTO = "auto";
-
-export function Mapas({ noteMap }: { noteMap: ReactNode }) {
+export function Mapas() {
   const navigate = useNavigate();
   const [maps, setMaps] = useState<KnowledgeMap[]>([]);
-  const [current, setCurrent] = useModuleView<string>("conhecimento-mapa", AUTO);
+  const [current, setCurrent] = useModuleView<string>("conhecimento-mapa", "");
   const [content, setContent] = useState<MapContent>({ nodes: [], edges: [] });
   const [nodeDialog, setNodeDialog] = useState<
     null | { node: MapNode | null; at?: { x: number; y: number } }
   >(null);
   const listMenu = useContextMenu();
 
-  const currentId = current === AUTO ? null : Number(current);
+  const currentId = current === "" ? null : Number(current);
 
   const loadList = useCallback(async () => {
     try {
@@ -79,11 +76,13 @@ export function Mapas({ noteMap }: { noteMap: ReactNode }) {
     void loadContent();
   }, [loadContent]);
 
-  // Mapa apagado em outra aba/janela: cai pro automático em vez de ficar numa
-  // tela vazia apontando pra um id que não existe mais.
+  // Nada aberto (primeira visita, ou o mapa foi apagado em outra aba/janela):
+  // abre o primeiro da lista em vez de deixar a tela vazia ou apontando pra um
+  // id que não existe mais.
   useEffect(() => {
-    if (currentId != null && maps.length > 0 && !maps.some((m) => m.id === currentId)) {
-      setCurrent(AUTO);
+    if (maps.length === 0) return;
+    if (currentId == null || !maps.some((m) => m.id === currentId)) {
+      setCurrent(String(maps[0].id));
     }
   }, [maps, currentId, setCurrent]);
 
@@ -134,7 +133,7 @@ export function Mapas({ noteMap }: { noteMap: ReactNode }) {
     });
     if (!ok) return;
     await deleteMap(map.id);
-    if (currentId === map.id) setCurrent(AUTO);
+    if (currentId === map.id) setCurrent("");
     await loadList();
   }
 
@@ -158,17 +157,6 @@ export function Mapas({ noteMap }: { noteMap: ReactNode }) {
         <Button size="sm" className="w-full" onClick={() => void addMap()}>
           <Plus className="mr-1 h-4 w-4" /> Novo mapa
         </Button>
-
-        <button
-          onClick={() => setCurrent(AUTO)}
-          className={cn(
-            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-            current === AUTO ? "bg-accent" : "hover:bg-accent/50"
-          )}
-        >
-          <Network className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">Mapa das notas</span>
-        </button>
 
         {maps.map((m) => (
           <button
@@ -194,7 +182,7 @@ export function Mapas({ noteMap }: { noteMap: ReactNode }) {
 
         {maps.length === 0 && (
           <p className="px-2 text-xs text-muted-foreground">
-            Nenhum mapa seu ainda. O de cima é montado sozinho a partir das notas.
+            Nenhum mapa ainda.
           </p>
         )}
       </div>
@@ -202,17 +190,9 @@ export function Mapas({ noteMap }: { noteMap: ReactNode }) {
       {/* Coluna 2: o mapa aberto */}
       <div className="space-y-2">
         {currentId == null ? (
-          <>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">Mapa das notas</span>
-              <InfoHint>
-                Este se monta sozinho: cada nota é um nó e os [[wikilinks]] viram setas tracejadas.
-                Arraste pra organizar; puxe pela alça pra desenhar uma ligação à mão (sólida, com "×"
-                pra remover). Clique num nó pra abrir a nota.
-              </InfoHint>
-            </div>
-            {noteMap}
-          </>
+          <div className="flex h-full min-h-[16rem] items-center justify-center rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+            Nenhum mapa aberto. Crie um em "Novo mapa".
+          </div>
         ) : (
           <>
             <div className="flex items-center gap-2">
