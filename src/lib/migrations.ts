@@ -2738,6 +2738,22 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_kmap_edges_map ON knowledge_map_edges(map_id);
     `,
   },
+  {
+    version: 194,
+    description:
+      "party_series ganha os dados da MARCA que faltavam pra ela se sustentar sozinha numa tela: casa habitual (home_venue_id → venues), periodicidade, publico e ticket tipicos, horario de abertura, instagram, situacao (Ativa/Pausada/Encerrada) e observacoes. A serie ja existia desde a v146 como o DNA da festa recorrente (conceito, posicionamento, publico-alvo, identidade, tom) — o que nao dava era abrir 'Caliente' e ver onde ela acontece, de quanto em quanto tempo e quanto costuma levar de gente. Colunas, nao tabela: viajam sozinhas no backup (SELECT *) e party_series ja esta em TABLES; entra tambem no CSV_ENTITIES agora. home_venue_id e ON DELETE SET NULL — apagar a casa nao pode levar a marca junto. status tem DEFAULT porque e NOT NULL. Aditivas/idempotentes.",
+    sql: `
+      ALTER TABLE party_series ADD COLUMN home_venue_id INTEGER REFERENCES venues(id) ON DELETE SET NULL;
+      ALTER TABLE party_series ADD COLUMN frequency TEXT;
+      ALTER TABLE party_series ADD COLUMN typical_capacity INTEGER;
+      ALTER TABLE party_series ADD COLUMN typical_ticket REAL;
+      ALTER TABLE party_series ADD COLUMN typical_start TEXT;
+      ALTER TABLE party_series ADD COLUMN instagram TEXT;
+      ALTER TABLE party_series ADD COLUMN status TEXT NOT NULL DEFAULT 'Ativa';
+      ALTER TABLE party_series ADD COLUMN notes TEXT;
+      CREATE INDEX IF NOT EXISTS idx_party_series_venue ON party_series(home_venue_id);
+    `,
+  },
 ];
 
 

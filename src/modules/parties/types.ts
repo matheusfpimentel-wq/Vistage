@@ -315,6 +315,14 @@ export type PartySponsor = {
 export type LineupStatus = Record<string, { status?: ConfirmStatus; confirm_by?: string | null }>;
 
 /** Série = a marca durável (Caramelo); cada festa é uma edição dela. */
+export const SERIES_FREQUENCIES = [
+  "Semanal", "Quinzenal", "Mensal", "Bimestral", "Trimestral", "Sazonal", "Esporádica",
+] as const;
+export type SeriesFrequency = (typeof SERIES_FREQUENCIES)[number];
+
+export const SERIES_STATUSES = ["Ativa", "Pausada", "Encerrada"] as const;
+export type SeriesStatus = (typeof SERIES_STATUSES)[number];
+
 export type PartySeries = {
   id: number;
   name: string;
@@ -324,12 +332,40 @@ export type PartySeries = {
   publico_alvo: string | null;
   identidade_visual: string | null;
   tom_mensagem: string | null;
+  /** Casa habitual da marca (v194). ON DELETE SET NULL: a casa sai, a marca fica. */
+  home_venue_id: number | null;
+  frequency: string | null;
+  typical_capacity: number | null;
+  typical_ticket: number | null;
+  typical_start: string | null;
+  instagram: string | null;
+  status: string;
+  notes: string | null;
   created_at: string;
   archived_at: string | null;
 };
-export type PartySeriesCreateInput = Omit<PartySeries, "id" | "created_at" | "archived_at"> & {
-  archived_at?: string | null;
+
+/** Série + o que se lê dela de relance: edições, próxima data, público médio. */
+export type SeriesOverview = PartySeries & {
+  home_venue_name: string | null;
+  editions_count: number;
+  next_date: string | null;
+  last_date: string | null;
+  avg_attendance: number | null;
 };
+/** Campos da MARCA (v194). Opcionais na criação: quem cria a série a partir de
+ *  uma festa só tem o DNA; casa, periodicidade e o resto se preenchem depois. */
+type SeriesBrandField =
+  | "home_venue_id" | "frequency" | "typical_capacity" | "typical_ticket"
+  | "typical_start" | "instagram" | "status" | "notes";
+
+export type PartySeriesCreateInput = Omit<
+  PartySeries,
+  "id" | "created_at" | "archived_at" | SeriesBrandField
+> &
+  Partial<Pick<PartySeries, SeriesBrandField>> & {
+    archived_at?: string | null;
+  };
 export type PartySeriesUpdateInput = Partial<PartySeriesCreateInput> & { id: number };
 
 export type Party = {

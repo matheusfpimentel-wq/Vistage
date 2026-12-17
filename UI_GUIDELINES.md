@@ -256,6 +256,30 @@ montados à mão**, cada um um documento próprio (`knowledge_maps`).
 
 ---
 
+## 14. Marca × edição: a festa recorrente mora em dois lugares
+
+`party_series` é a MARCA durável (Caliente, Súbete); `parties` são as EDIÇÕES.
+A mesma entidade aparece em dois módulos, e isso é de propósito:
+
+- **Venues → aba Festas**: onde a marca se CADASTRA e se descreve — casa
+  habitual, periodicidade, público e ticket típicos, abertura, situação, mais o
+  DNA (conceito, posicionamento, público-alvo, identidade, tom).
+- **Festas**: onde cada EDIÇÃO acontece — orçamento, runsheet, ingressos, P&L.
+
+Quem duplicar cadastro de marca em Festas quebra a fonte única.
+
+- **Importar junta, não renumera.** Festas avulsas de mesmo nome viram edições
+  de uma marca só, numeradas por data, mas `COALESCE(edition_number, …)` mantém
+  o número que a pessoa já tinha posto à mão.
+- **`home_venue_id` é `ON DELETE SET NULL`**: a casa fecha, a marca fica.
+- **Arquivar ≠ excluir.** A marca sai da lista e as edições seguem em Festas com
+  tudo que têm — por isso `archived_at`, não `DELETE`.
+- **Lista fixa de colunas (`SERIES_COLS`) é zona de defeito**: esquecer uma
+  coluna nova ali faz o update ignorar o campo em silêncio, que foi exatamente o
+  defeito do `updateSupplier`. Coluna nova em `party_series` → linha nova ali.
+
+---
+
 ## Varreduras ativas (fazer, não só "quando tocar")
 
 - **A.1 — "?"**: migrar helper texts impressos para ícone "?" por módulo, em passes

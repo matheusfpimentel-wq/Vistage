@@ -1,7 +1,7 @@
 # STATE.md — Vistage
 
 Briefing pra qualquer Claude (ou pessoa) retomar o projeto rapidamente.
-Última atualização: Batch U (Biblioteca — a aba Mapa virou uma LISTA de mapas: o mapa automático das notas no topo e, abaixo, mapas montados à mão com cards de qualquer entidade, nota ou texto livre, cores, conectores com tipo e rótulo, duplicar e excluir; migration v193 com knowledge_maps, knowledge_map_nodes e knowledge_map_edges, as três já no backup e no CSV).
+Última atualização: Batch U (Biblioteca — a aba Mapa virou uma LISTA de mapas, com o mapa automático das notas no topo e, abaixo, mapas montados à mão com cards de qualquer entidade, nota ou texto livre, cores e conectores com tipo e rótulo [v193]; Venues ganhou a aba FESTAS, onde a marca recorrente (party_series) se cadastra com casa habitual, periodicidade, público e ticket típicos, e importa as festas avulsas de mesmo nome como edições [v194]).
 Antes: Batch T (menus e Dashboard configurável); Batch S (Pessoas com o contrato das tabelas); Batch R (Notion auto-recuperando o database); Batch Q (tabelas, Venues, Calendário, Dashboard).
 
 ---
