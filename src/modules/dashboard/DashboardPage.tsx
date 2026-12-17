@@ -1,9 +1,18 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AlertTriangle,
   BarChart3,
   BookOpen,
   CalendarClock,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Disc3,
@@ -39,31 +48,25 @@ import {
 import { CareerTimelinePage } from "@/modules/carreira/CareerTimelinePage";
 import { CareerWrappedPage } from "@/modules/dashboard/CareerWrappedPage";
 import { cn } from "@/lib/utils";
-import { listGigs } from "@/modules/gigs/api";
-import { averageRating, type Gig } from "@/modules/gigs/types";
+import { averageRating } from "@/modules/gigs/types";
 import { StatusBadge } from "@/modules/gigs/components/StatusBadge";
 import { PrepProgressMini } from "@/modules/gigs/components/PrepChecklist";
 import { parsePrepState, prepProgress } from "@/modules/gigs/prep";
 import { gigDisplayName } from "@/modules/gigs/displayName";
-import { listUpcoming } from "@/modules/tasks/api";
-import type { Task } from "@/modules/tasks/types";
-import { listContent } from "@/modules/content/api";
+import { daysInStage } from "@/modules/music/api";
 import type { Content } from "@/modules/content/types";
-import { loadFinanceInsights, type FinanceInsights } from "@/modules/finance/api";
-import { listTracks, daysInStage } from "@/modules/music/api";
-import { listParties } from "@/modules/parties/api";
-import { estimatedRevenue, type PartyDeserialized } from "@/modules/parties/types";
-import type { TrackWithProject } from "@/modules/music/types";
 import { trackDisplayName } from "@/modules/music/types";
+import { estimatedRevenue } from "@/modules/parties/types";
 import { TRACK_KIND_LABEL } from "@/modules/music/stages";
 import { gateAfter } from "@/modules/music/gates";
 import { StageBadge } from "@/modules/music/components/StageBadge";
-import { listClasses } from "@/modules/classes/api";
-import type { ClassSession } from "@/modules/classes/types";
 import { EMPTY_VALUE, formatCurrency, formatDate, formatRating, todayISO, toLocalISODate } from "@/lib/format";
 import { useHiddenModules } from "@/lib/moduleVisibility";
 import type { ChartPeriod } from "@/modules/dashboard/charts";
 import { RitualsCard } from "@/modules/productivity/RitualsCard";
+import { DashboardGrid } from "@/modules/dashboard/DashboardGrid";
+import { loadDashData, type DashData } from "@/modules/dashboard/data";
+import type { DashCardKind } from "@/modules/dashboard/layout";
 
 // Recharts (~150kb) só carrega quando o painel Financeiro é expandido.
 const FinanceDashboard = lazy(() =>
@@ -125,16 +128,6 @@ function nextNDays(n: number): string[] {
 // Página
 // ============================================================
 
-type DashData = {
-  gigs: Gig[];
-  fin: FinanceInsights;
-  content: Content[];
-  weekTasks: Task[];
-  tracks: TrackWithProject[];
-  parties: PartyDeserialized[];
-  classes: ClassSession[];
-};
-
 export function DashboardPage() {
   const [data, setData] = useState<DashData | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -146,16 +139,7 @@ export function DashboardPage() {
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [gigs, fin, content, weekTasks, tracks, parties, classes] = await Promise.all([
-        listGigs(),
-        loadFinanceInsights(),
-        listContent(),
-        listUpcoming(50),
-        listTracks(),
-        listParties(),
-        listClasses(),
-      ]);
-      setData({ gigs, fin, content, weekTasks, tracks, parties, classes });
+      setData(await loadDashData());
       setUpdatedAt(new Date());
     } catch (e) {
       console.error("Falha ao carregar o dashboard", e);
@@ -167,6 +151,46 @@ export function DashboardPage() {
   useEffect(() => { void load(); }, [load]);
 
   const [tab, setTab] = useModuleView<string>("dashboard", "overview");
+
+  /**
+   * Os cards que vêm desta página. A grade (`DashboardGrid`) cuida do arranjo
+   * — ordem, largura, altura, arrastar — e pergunta aqui o que desenhar em
+   * cada tipo. Os componentes seguem os mesmos de antes; o que mudou é quem
+   * decide onde eles ficam.
+   */
+  const renderBuiltIn = useCallback(
+    (kind: DashCardKind): ReactNode | null => {
+      if (!data) return null;
+      switch (kind) {
+        case "rituais":
+          return <RitualsCard />;
+        case "receita":
+          return <ReceitaKpi data={data} />;
+        case "gigsMes":
+          return <GigsMesKpi data={data} />;
+        case "emExecucao":
+          return <EmExecucaoCard data={data} hidden={hidden} />;
+        case "gigs":
+          return <GigsCard data={data} />;
+        case "musica":
+          return <MusicCard data={data} />;
+        case "conteudo":
+          return <ContentCard data={data} />;
+        case "festas":
+          return <FestasCard data={data} />;
+        case "semana":
+          return <WeekTimeline data={data} hidden={hidden} />;
+        case "financeiro":
+          return <FinancePanel />;
+        case "graficos":
+          return <ChartsSection />;
+        default:
+          return null;
+      }
+    },
+    [data, hidden]
+  );
+
   return (
     <Tabs value={tab} onValueChange={setTab} className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -189,29 +213,12 @@ export function DashboardPage() {
 
       <TabsContent value="overview" className="space-y-6">
         {data ? (
-          <>
-            <RitualsCard />
-            <KpiRow data={data} hidden={hidden} />
-            <div className="grid gap-4 lg:grid-cols-2">
-              {!hidden.has("/gigs") && <GigsCard data={data} />}
-              {!hidden.has("/musica") && <MusicCard data={data} />}
-              {!hidden.has("/conteudo") && <ContentCard data={data} />}
-              {!hidden.has("/festas") && <FestasCard data={data} />}
-            </div>
-            <WeekTimeline data={data} hidden={hidden} />
-
-            <div className="space-y-4">
-              <FinancePanel />
-            </div>
-
-            <ChartsSection />
-          </>
+          <DashboardGrid data={data} hidden={hidden} renderBuiltIn={renderBuiltIn} />
         ) : (
           <div className="rounded-md border border-dashed p-10 text-center text-sm text-muted-foreground">
             Carregando…
           </div>
         )}
-
       </TabsContent>
 
       <TabsContent value="timeline">
@@ -283,43 +290,37 @@ function ChartsSection() {
 // Bloco 1 — KPIs estratégicos
 // ============================================================
 
-function KpiRow({ data, hidden }: { data: DashData; hidden: Set<string> }) {
-  const { gigs, fin } = data;
-  const month = todayISO().slice(0, 7);
-
+function ReceitaKpi({ data }: { data: DashData }) {
+  const { fin } = data;
   const series = fin.monthly;
-  const curRevenue = fin.monthIncome;
   const prevRevenue = series.length >= 2 ? series[series.length - 2].income : 0;
-  const revenueTrend = curRevenue - prevRevenue;
+  return (
+    <KpiCard
+      label="Receita do mês"
+      value={formatCurrency(fin.monthIncome)}
+      to="/financeiro"
+      footer={<TrendIndicator delta={fin.monthIncome - prevRevenue} />}
+    />
+  );
+}
 
-  const monthGigs = gigs.filter((g) => g.date.slice(0, 7) === month);
+function GigsMesKpi({ data }: { data: DashData }) {
+  const month = todayISO().slice(0, 7);
+  const monthGigs = data.gigs.filter((g) => g.date.slice(0, 7) === month);
   const concluidas = monthGigs.filter((g) => g.status === "Concluída").length;
   const confirmadas = monthGigs.filter((g) => g.status === "Confirmada").length;
   const propostas = monthGigs.filter((g) => g.status === "Proposta").length;
-
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <KpiCard
-        label="Receita do mês"
-        value={formatCurrency(curRevenue)}
-        to="/financeiro"
-        footer={<TrendIndicator delta={revenueTrend} />}
-      />
-      {!hidden.has("/gigs") && (
-        <KpiCard
-          label="GIGs do mês"
-          value={monthGigs.length.toString()}
-          to="/gigs"
-          footer={
-            <span className="text-xs text-muted-foreground">
-              {concluidas} concluídas · {confirmadas} confirmadas · {propostas}{" "}
-              propostas
-            </span>
-          }
-        />
-      )}
-      <EmExecucaoCard data={data} hidden={hidden} />
-    </div>
+    <KpiCard
+      label="GIGs do mês"
+      value={monthGigs.length.toString()}
+      to="/gigs"
+      footer={
+        <span className="text-xs text-muted-foreground">
+          {concluidas} concluídas · {confirmadas} confirmadas · {propostas} propostas
+        </span>
+      }
+    />
   );
 }
 
@@ -348,12 +349,27 @@ function EmExecucaoCard({ data, hidden }: { data: DashData; hidden: Set<string> 
     (c) => c.status === "Agendada" && c.date >= today
   ).length;
 
+  // Tarefas EM ANDAMENTO — o card chamava-se "Em execução" e era o único
+  // lugar do app onde o que está em execução de verdade (a tarefa que você
+  // começou) não aparecia.
+  const runningTasks = data.tasks.filter((t) => t.status === "Em andamento").length;
+
   return (
     <Card className="h-full">
       <CardHeader className="pb-2">
         <CardDescription className="text-xs">Em execução</CardDescription>
       </CardHeader>
       <CardContent className="pt-0 space-y-1">
+        {runningTasks > 0 && (
+          <Link
+            to="/tarefas"
+            className="flex items-center gap-2 rounded px-1 py-0.5 text-xs transition hover:bg-accent"
+          >
+            <CheckSquare className="h-3 w-3 shrink-0 text-muted-foreground" />
+            <span className="tabular-nums font-medium">{runningTasks}</span>
+            <span className="text-muted-foreground">Tarefas em andamento</span>
+          </Link>
+        )}
         {!hidden.has("/gigs") && (
           <Link
             to="/gigs"
@@ -420,17 +436,18 @@ function KpiCard({
   footer?: React.ReactNode;
   to: string;
 }) {
+  // `Card` (e não `glass-panel` solto) pra o KPI seguir o formato global dos
+  // cards — é um dos primeiros que se olha ao testar o contorno novo.
   return (
-    <Link
-      to={to}
-      className="block h-full glass-panel px-3 py-2 transition hover:border-primary"
-    >
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-0.5 text-2xl font-semibold tabular-nums text-primary">
-        {value}
-      </div>
-      {footer && <div className="mt-1">{footer}</div>}
-    </Link>
+    <Card className="h-full transition hover:border-primary">
+      <Link to={to} className="block h-full px-3 py-2">
+        <div className="text-xs text-muted-foreground">{label}</div>
+        <div className="mt-0.5 text-2xl font-semibold tabular-nums text-primary">
+          {value}
+        </div>
+        {footer && <div className="mt-1">{footer}</div>}
+      </Link>
+    </Card>
   );
 }
 
