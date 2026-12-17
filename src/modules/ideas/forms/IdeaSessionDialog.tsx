@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Check, ListChecks, Plus, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +42,10 @@ export function IdeaSessionDialog({
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [captured, setCaptured] = useState<Captured[]>([]);
   const [draft, setDraft] = useState("");
+  // Sessão cronometrada: o que já foi capturado some junto se o diálogo fechar.
+  const guardSessionClose = useUnsavedConfirm(
+    goal.trim().length > 0 || draft.trim().length > 0 || captured.length > 0
+  );
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -123,7 +128,7 @@ export function IdeaSessionDialog({
   const timeStr = `${mm}:${String(ss).padStart(2, "0")}`;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardSessionClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

@@ -69,7 +69,21 @@ mais as varreduras ativas descritas em "Varreduras" abaixo.
      ou painéis que **persistem cada mudança na hora** (padrão dos painéis de etapa
      das Festas — trocar de etapa não perde nada).
   2. Senão, **aviso ao fechar/trocar** com mudanças não salvas.
-- Aplica-se a: modal de festa (todas as abas), Editar GIG, Editar track, Reuniões.
+- **Quem precisa:** todo diálogo que ACUMULA digitação e só persiste no botão.
+  Hoje: modal de festa (todas as abas), Editar GIG, Editar track, Reuniões,
+  Fechar o dia, Revisão da semana, Captura rápida, Colisão de ideias, Sessão de
+  ideias, Item de orçamento, Recorrência do Financeiro, Gate da Produção
+  Musical, Editar bloco do Foco e Encerrar sessão de trabalho.
+- **Quem NÃO precisa, e por quê:** o que salva a cada mudança (painéis de etapa
+  das Festas), o que tem rascunho automático (Debrief de GIGs, Identidade), o
+  que só lê (detalhe do aluno, drill do NPS), o que só escolhe (seletor do
+  setlist, iniciar sessão de trabalho, importadores) e o que é CRUD imediato
+  (gerenciador de categorias). Pôr guard neles transforma a confirmação em
+  clique automático — que é o mesmo defeito do §9.
+- **Como medir "sujo":** compare com o que foi CARREGADO, não com vazio. O
+  diálogo que abre preenchido a partir de um registro acusaria sujeira em todo
+  campo que veio do banco; por isso o padrão é guardar a linha de base ao abrir
+  (`baseline`) e comparar.
 
 ## 8. Migrations & dados
 

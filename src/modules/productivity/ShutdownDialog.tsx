@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Check, CheckCircle2, ListChecks, Moon, Plus, X } from "lucide-react";
 import {
   Dialog,
@@ -51,6 +52,13 @@ export function ShutdownDialog({
   );
   const [diary, setDiary] = useState("");
   const [saving, setSaving] = useState(false);
+  /**
+   * Foto do que foi CARREGADO, pra saber o que você digitou depois (§7). O
+   * diálogo abre com o diário de hoje e o Top 3 de amanhã que já existirem —
+   * sem essa linha de base, "tem campo preenchido" acusaria sujeira em algo
+   * que veio do banco e não foi tocado.
+   */
+  const [baseline, setBaseline] = useState("");
   /** Ids sendo concluídos agora — trava o botão durante o await. */
   const [completing, setCompleting] = useState<number[]>([]);
 
@@ -70,8 +78,12 @@ export function ShutdownDialog({
         next[i] = { title: p.title, task_id: p.task_id };
       });
       setSlots(next);
+      setBaseline(JSON.stringify({ slots: next, diary: journal }));
     })();
   }, [open]);
+
+  const dirty = JSON.stringify({ slots, diary }) !== baseline;
+  const guardClose = useUnsavedConfirm(dirty);
 
   function setSlot(i: number, patch: Partial<Slot>) {
     setSlots((s) => s.map((sl, idx) => (idx === i ? { ...sl, ...patch } : sl)));
@@ -138,7 +150,7 @@ export function ShutdownDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

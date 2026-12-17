@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import {
   CalendarClock,
   ChevronLeft,
@@ -83,6 +84,12 @@ export function WeeklyReviewDialog({
   const [slots, setSlots] = useState<string[]>(Array.from({ length: SLOTS }, () => ""));
   const [reflection, setReflection] = useState("");
   const [saving, setSaving] = useState(false);
+  /**
+   * Linha de base do que foi CARREGADO (§7). Aqui pesa mais do que no resto:
+   * a revisão é de VÁRIOS passos, então dá pra escrever a reflexão no passo 3
+   * e clicar fora no passo 4 — e ia tudo embora sem perguntar nada.
+   */
+  const [baseline, setBaseline] = useState("");
   const [savingKr, setSavingKr] = useState(false);
 
   const week = weekMondayISO();
@@ -118,6 +125,7 @@ export function WeeklyReviewDialog({
       existing.slice(0, SLOTS).forEach((p, i) => (next[i] = p.title));
       setSlots(next);
       setReflection(journal);
+      setBaseline(JSON.stringify({ slots: next, reflection: journal }));
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -163,9 +171,11 @@ export function WeeklyReviewDialog({
 
   const current = STEPS[step];
   const isLast = step === STEPS.length - 1;
+  const dirty = JSON.stringify({ slots, reflection }) !== baseline;
+  const guardClose = useUnsavedConfirm(dirty);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
