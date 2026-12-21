@@ -1,7 +1,6 @@
 import {
   Building2,
   CalendarDays,
-  CalendarRange,
   CheckSquare,
   Film,
   Gauge,
@@ -21,6 +20,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import { Turntable } from "@/components/icons/Turntable";
 import { getDb } from "@/lib/db";
 
 export type NavGroup = "Criação" | "Relacionamento" | "Produtividade" | "Administração";
@@ -62,7 +62,8 @@ export const DEFAULT_NAV: NavItem[] = [
   // um dono pra uma coisa que não tem.
   { to: "/calendario", label: "Calendário", icon: CalendarDays, fixed: true },
 
-  { to: "/gigs", label: "GIGs", icon: CalendarRange, group: "Criação" },
+  // Toca-discos, não calendário: "agenda" é o item Calendário, logo acima.
+  { to: "/gigs", label: "GIGs", icon: Turntable, group: "Criação" },
   { to: "/festas", label: "Produção de Festas", icon: PartyPopper, group: "Criação" },
   { to: "/aulas", label: "Aulas", icon: GraduationCap, group: "Criação" },
   { to: "/musica", label: "Produção Musical", icon: Music, group: "Criação" },

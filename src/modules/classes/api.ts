@@ -268,6 +268,22 @@ export type ClassFilters = {
 
 export type ClassWithStudent = ClassSession & { student_name: string };
 
+/**
+ * Uma aula pelo id, SEM passar pelos filtros. É o que o deep-link precisa: a
+ * lista da tela vem filtrada (status, aluno, mês), então procurar nela faria o
+ * link abrir nada justamente quando o registro está fora do filtro atual.
+ */
+export async function getClass(id: number): Promise<ClassWithStudent | null> {
+  const db = getDb();
+  const rows = await db.select<ClassWithStudent[]>(
+    `SELECT c.*, s.name as student_name
+       FROM classes c JOIN students s ON s.id = c.student_id
+      WHERE c.id = $1`,
+    [id]
+  );
+  return rows[0] ?? null;
+}
+
 export async function listClasses(
   filters: ClassFilters = {}
 ): Promise<ClassWithStudent[]> {

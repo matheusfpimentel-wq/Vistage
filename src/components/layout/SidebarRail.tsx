@@ -336,10 +336,14 @@ export function SidebarRail({
                               )}
                             />
                             {/* reflexo: brilho de vidro no topo — SÓ no claro (no
-                                escuro o botão é plano, sem brilho). */}
+                                escuro o botão é plano, sem brilho).
+                                `inset-0` e não `inset-x-1 top-1`: encolhido, o
+                                brilho virava uma pílula menor que o botão e
+                                sobrava uma faixa apagada entre ele e o contorno,
+                                como se o preenchimento não chegasse ao topo. */}
                             <span
                               aria-hidden
-                              className="pointer-events-none absolute inset-x-1 top-1 h-[42%] rounded-[inherit] bg-gradient-to-b from-white/55 to-transparent opacity-70 dark:opacity-0"
+                              className="pointer-events-none absolute inset-0 rounded-[inherit] bg-gradient-to-b from-white/55 via-white/10 to-transparent to-55% opacity-70 dark:opacity-0"
                             />
                             {/* Destaque: anel na cor escolhida. Só quando o tile
                                 NÃO está ativo — ativo já tem o anel da cor de

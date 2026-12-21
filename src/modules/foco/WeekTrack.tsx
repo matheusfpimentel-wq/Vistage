@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { AlertTriangle, Flame, Mic, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toaster";
@@ -412,6 +413,15 @@ function BlockEditor({
   const [plan, setPlan] = useState(block.plan ?? "");
   const [saving, setSaving] = useState(false);
 
+  // §7: o editor abre com os valores do bloco; sujeira é o que mudou daí.
+  const guardClose = useUnsavedConfirm(
+    label !== (block.label ?? "") ||
+      kind !== block.kind ||
+      category !== (block.category ?? "") ||
+      color !== block.color ||
+      plan !== (block.plan ?? "")
+  );
+
   async function handleSave() {
     setSaving(true);
     try {
@@ -431,7 +441,7 @@ function BlockEditor({
   }
 
   return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
+    <Dialog open onOpenChange={(v) => guardClose(v, () => !v && onClose())}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Editar bloco</DialogTitle>

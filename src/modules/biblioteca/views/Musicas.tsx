@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { EMPTY_VALUE } from "@/lib/format";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { useSearchParams } from "react-router-dom";
 import {
   DndContext,
   PointerSensor,
@@ -257,6 +258,31 @@ export function Musicas() {
     estimateSize: () => ROW_H,
     overscan: 12,
   });
+
+  // ?faixa=<id> — deep-link da busca global. A tabela é virtualizada e não tem
+  // tela de detalhe: "abrir a faixa" aqui é rolar até ela e destacá-la. Se a
+  // faixa existe mas o filtro de texto da tela a esconde, limpamos o filtro e
+  // deixamos o efeito rodar de novo — sem isso o link não faria nada e a
+  // pessoa não saberia por quê.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+  useEffect(() => {
+    const raw = searchParams.get("faixa");
+    if (!raw) return;
+    const id = Number(raw);
+    const idx = filtered.findIndex((t) => t.id === id);
+    if (idx < 0) {
+      if (filter.trim() && tracks.some((t) => t.id === id)) setFilter("");
+      return;
+    }
+    virtualizer.scrollToIndex(idx, { align: "center" });
+    setHighlightId(id);
+    const next = new URLSearchParams(searchParams);
+    next.delete("faixa");
+    setSearchParams(next, { replace: true });
+    const timer = setTimeout(() => setHighlightId(null), 2600);
+    return () => clearTimeout(timer);
+  }, [searchParams, filtered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -556,7 +582,11 @@ export function Musicas() {
                 return (
                   <div
                     key={t.id}
-                    className={cn("grid-music grid-music-row", t.file_missing && "is-missing")}
+                    className={cn(
+                      "grid-music grid-music-row",
+                      t.file_missing && "is-missing",
+                      highlightId === t.id && "rounded-sm ring-2 ring-primary ring-inset"
+                    )}
                     style={{ gridTemplateColumns: gridTemplate, position: "absolute", top: 0, left: 0, width: "100%", height: ROW_H, transform: `translateY(${vi.start}px)` }}
                   >
                     <span className="sel">

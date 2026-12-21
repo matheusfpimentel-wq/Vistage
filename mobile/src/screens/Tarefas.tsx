@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { supabase } from "../supabase";
+import { urgencyLevel } from "../lib/urgency";
 import { sendCapture } from "../capture";
 import { haptic } from "../native";
 import { localISO, fmtDate } from "../lib/dates";
@@ -131,7 +132,8 @@ function SwipeTask({ t, onComplete, onFocus }: { t: Task; onComplete: () => void
   const startX = useRef<number | null>(null);
   const dragging = startX.current != null;
   const due = fmtDate(t.due_date);
-  const overdue = !!t.due_date && t.due_date.slice(0, 10) < localISO(new Date());
+  // Atraso pelo mesmo gatilho do desktop (mobile/src/lib/urgency.ts).
+  const overdue = urgencyLevel(t.due_date, "deadline") === "overdue";
 
   function onTouchStart(e: TouchEvent) {
     startX.current = e.touches[0].clientX;

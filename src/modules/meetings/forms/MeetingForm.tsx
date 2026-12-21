@@ -31,6 +31,7 @@ import { createMeeting, updateMeeting } from "../api";
 import { listContacts } from "@/modules/crm/api";
 import { printAta } from "../ataPrint";
 import { MEETING_STATUSES, type Meeting, type MeetingStatus } from "../types";
+import { InfoHint } from "@/components/ui/tooltip";
 
 type Props = {
   open: boolean;
@@ -247,7 +248,12 @@ export function MeetingForm({ open, onOpenChange, meeting, onSaved, defaultDate 
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="meet-participants">Participantes</Label>
+            <Label htmlFor="meet-participants">
+              Participantes{" "}
+              <InfoHint>
+                Pessoa vinculada do CRM faz a reunião aparecer no perfil dela.
+              </InfoHint>
+            </Label>
             <Input
               id="meet-participants"
               value={participantDraft}
@@ -288,7 +294,7 @@ export function MeetingForm({ open, onOpenChange, meeting, onSaved, defaultDate 
             )}
             {contactIds.length > 0 && (
               <p className="pt-1 text-[11px] text-muted-foreground">
-                {contactIds.length} pessoa(s) vinculada(s): a reunião aparece no perfil delas.
+                {contactIds.length} pessoa(s) vinculada(s)
               </p>
             )}
             {participants.length > 0 && (
@@ -351,7 +357,13 @@ export function MeetingForm({ open, onOpenChange, meeting, onSaved, defaultDate 
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="ata-outcomes">Encaminhamentos</Label>
+              <Label htmlFor="ata-outcomes">
+              Encaminhamentos{" "}
+              <InfoHint>
+                Cada item pode virar uma tarefa: use "Gerar tarefas" na lista de
+                reuniões.
+              </InfoHint>
+            </Label>
               <Input
                 id="ata-outcomes"
                 value={outcomeDraft}
@@ -385,9 +397,6 @@ export function MeetingForm({ open, onOpenChange, meeting, onSaved, defaultDate 
                   ))}
                 </ul>
               )}
-              <p className="text-[11px] text-muted-foreground">
-                Cada item pode virar uma tarefa: use "Gerar tarefas" na lista de reuniões.
-              </p>
             </div>
 
             <div className="flex justify-end">

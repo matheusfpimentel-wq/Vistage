@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { useNavigate } from "react-router-dom";
 import { Monitor, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,12 @@ export function WorkSessionWidget() {
   const [startEntityOptions, setStartEntityOptions] = useState<EntityOption[]>([]);
   const [plannedMinutes, setPlannedMinutes] = useState("");
   const [saving, setSaving] = useState(false);
+  /**
+   * §7 no diálogo de ENCERRAR: notas e avaliação da sessão só existem aqui. O
+   * de iniciar fica sem guard de propósito — ele só escolhe tipo e contexto,
+   * nada digitado se perde, e perguntar ali viraria clique automático.
+   */
+  const guardEndClose = useUnsavedConfirm(notes.trim().length > 0 || context.trim().length > 0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pauseMsRef = useRef(0);
   const pausedSinceRef = useRef<number | null>(null);
@@ -424,7 +431,7 @@ export function WorkSessionWidget() {
       </Dialog>
 
       {/* End dialog */}
-      <Dialog open={endOpen} onOpenChange={setEndOpen}>
+      <Dialog open={endOpen} onOpenChange={(v) => guardEndClose(v, () => setEndOpen(v))}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle>Encerrar sessão: {session?.activity_type}</DialogTitle>

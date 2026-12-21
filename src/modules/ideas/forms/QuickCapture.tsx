@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Brain, CheckCircle2, Loader2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +33,10 @@ export function QuickCapture({ open, onOpenChange }: Props) {
   const [brainDump, setBrainDump] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedCount, setSavedCount] = useState(0);
+  // Captura rápida nasce VAZIA: qualquer texto na tela é coisa sua que ainda
+  // não virou ideia (§7). Fechar sem perguntar aqui é o pior caso do módulo —
+  // a ideia que você teve some antes de existir.
+  const guardClose = useUnsavedConfirm(title.trim().length > 0 || body.trim().length > 0);
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -85,7 +90,7 @@ export function QuickCapture({ open, onOpenChange }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-w-xl">
         <div className="flex items-center justify-between">
           <div>

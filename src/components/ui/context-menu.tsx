@@ -252,16 +252,24 @@ export function useContextMenu() {
     const onDown = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) close();
     };
-    // Rolar ou redimensionar deixa o menu "solto" longe do que o abriu.
+    // Rolar a PÁGINA deixa o menu "solto" longe do que o abriu, então fecha.
+    // Rolar DENTRO do menu, não: submenu alto (o "Adicionar card" do Dashboard
+    // tem uma lista que passa dos 60vh) rola em si mesmo, e o listener em modo
+    // de captura via esse scroll e fechava o menu antes de dar pra ler a lista.
+    const onScroll = (e: Event) => {
+      const t = e.target;
+      if (t instanceof Node && menuRef.current?.contains(t)) return;
+      close();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [state, close]);
 
@@ -276,7 +284,7 @@ export function useContextMenu() {
             // Invisível até medir, pra não aparecer no lugar errado por um quadro.
             visibility: pos ? "visible" : "hidden",
           }}
-          className="fixed z-[70] min-w-[11rem] rounded-md border bg-popover p-1 shadow-md"
+          className="fixed z-[70] max-h-[80vh] min-w-[11rem] overflow-y-auto rounded-md border bg-popover p-1 shadow-md"
           onContextMenu={(e) => e.preventDefault()}
         >
           <MenuItems entries={state.entries} close={close} depth={0} />

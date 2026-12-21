@@ -1,6 +1,7 @@
 import { getDb } from "./db";
 import { gigDisplayName } from "@/modules/gigs/displayName";
 import { getHiddenModules } from "./moduleVisibility";
+import { recordRoute } from "./entityLinks";
 
 export type SearchHit = {
   kind:
@@ -23,7 +24,13 @@ export type SearchHit = {
   id: number;
   title: string;
   subtitle: string;
-  /** Rota interna pra onde levar o usuário. */
+  /**
+   * Rota interna pra onde levar o usuário — com o REGISTRO, não só o módulo.
+   * Montada por `recordRoute` (src/lib/entityLinks.ts), que é quem sabe o
+   * parâmetro de cada página. O id sempre esteve aqui no hit; o que faltava
+   * era pô-lo na rota, e por isso a busca e a paleta paravam na porta do
+   * módulo e deixavam você procurar o item na mão.
+   */
   route: string;
 };
 
@@ -201,7 +208,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: g.id,
       title: gigDisplayName(g),
       subtitle: `${g.date}${g.venue_city ? ` · ${g.venue_city}` : ""} · ${g.status}`,
-      route: "/gigs",
+      route: recordRoute("gig", g.id),
     });
   }
   for (const c of contacts) {
@@ -210,7 +217,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: c.id,
       title: c.name,
       subtitle: [c.city, c.email].filter(Boolean).join(" · ") || "Contato",
-      route: "/pessoas",
+      route: recordRoute("contact", c.id),
     });
   }
   for (const t of tasks) {
@@ -219,7 +226,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: t.id,
       title: t.title,
       subtitle: `${t.status}${t.due_date ? ` · vence ${t.due_date}` : ""}`,
-      route: "/tarefas",
+      route: recordRoute("task", t.id),
     });
   }
   for (const tx of txs) {
@@ -233,7 +240,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: tx.id,
       title: tx.description ?? "(sem descrição)",
       subtitle: `${tx.date} · ${sign} ${valor}`,
-      route: "/financeiro",
+      route: recordRoute("transaction", tx.id),
     });
   }
   for (const v of venues) {
@@ -245,7 +252,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
         [v.city, v.capacity ? `cap. ${v.capacity}` : null]
           .filter(Boolean)
           .join(" · ") || "Venue",
-      route: "/venues",
+      route: recordRoute("venue", v.id),
     });
   }
   for (const s of suppliers) {
@@ -254,7 +261,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: s.id,
       title: s.name,
       subtitle: [s.category, s.city].filter(Boolean).join(" · ") || "Fornecedor",
-      route: "/pessoas",
+      route: recordRoute("supplier", s.id),
     });
   }
   for (const f of fans) {
@@ -263,7 +270,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: f.id,
       title: f.name,
       subtitle: [f.level, f.city].filter(Boolean).join(" · "),
-      route: "/fas",
+      route: recordRoute("fan", f.id),
     });
   }
   for (const c of contents) {
@@ -272,7 +279,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: c.id,
       title: c.title,
       subtitle: [c.status, c.format].filter(Boolean).join(" · "),
-      route: "/conteudo",
+      route: recordRoute("content", c.id),
     });
   }
   for (const i of ideas) {
@@ -282,7 +289,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: i.id,
       title: i.title,
       subtitle: [heatLabel, i.category].filter(Boolean).join(" · "),
-      route: "/ideias",
+      route: recordRoute("idea", i.id),
     });
   }
   for (const s of students) {
@@ -291,7 +298,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: s.id,
       title: s.name,
       subtitle: s.city ?? "Aluno",
-      route: "/aulas",
+      route: recordRoute("student", s.id),
     });
   }
   for (const t of tracks) {
@@ -300,7 +307,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: t.id,
       title: t.title,
       subtitle: [t.current_stage, t.kind].filter(Boolean).join(" · "),
-      route: "/musica",
+      route: recordRoute("track", t.id),
     });
   }
   for (const p of parties) {
@@ -309,7 +316,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: p.id,
       title: p.title,
       subtitle: [p.status, p.date].filter(Boolean).join(" · "),
-      route: "/festas",
+      route: recordRoute("party", p.id),
     });
   }
   for (const lt of libraryTracks) {
@@ -318,7 +325,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: lt.id,
       title: lt.title || lt.artist || "(sem título)",
       subtitle: lt.artist ?? "Biblioteca",
-      route: "/biblioteca",
+      route: recordRoute("library_track", lt.id),
     });
   }
   for (const n of notes) {
@@ -327,18 +334,16 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: n.id,
       title: n.title || "(sem título)",
       subtitle: "Nota",
-      route: "/biblioteca",
+      route: recordRoute("note", n.id),
     });
   }
-  // A rota leva à sub-aba certa: Patrimônio é sub-aba do Financeiro, e cair em
-  // Transações depois de procurar um equipamento é um beco.
   for (const e of equipment) {
     hits.push({
       kind: "equipment",
       id: e.id,
       title: e.name,
       subtitle: [e.category, e.state].filter(Boolean).join(" · "),
-      route: "/financeiro?tab=equipment",
+      route: recordRoute("equipment", e.id),
     });
   }
   for (const w of wishes) {
@@ -347,7 +352,7 @@ export async function globalSearch(query: string, limit = 8): Promise<SearchHit[
       id: w.id,
       title: w.name,
       subtitle: [w.category, w.status].filter(Boolean).join(" · "),
-      route: "/financeiro?tab=equipment&sub=wishlist",
+      route: recordRoute("equipment_wish", w.id),
     });
   }
   return hits;

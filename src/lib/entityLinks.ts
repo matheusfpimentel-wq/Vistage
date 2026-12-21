@@ -41,10 +41,8 @@ export const ENTITY_LINK_LABELS: Record<EntityLinkType, string> = {
 };
 
 /**
- * Onde cada tipo MORA na navegação. Mesmas rotas que a busca global usa
- * (src/lib/search.ts) — o app não tem link direto pro registro, nem na paleta:
- * leva ao módulo e a pessoa acha o item lá. Quando existir deep-link por id,
- * muda-se AQUI e todo mundo que navega por entidade ganha junto.
+ * Onde cada tipo MORA na navegação — o MÓDULO, sem registro. Use só quando não
+ * houver id em mãos; com id, `recordRoute` leva direto ao registro.
  */
 export const ENTITY_LINK_ROUTE: Record<EntityLinkType, string> = {
   gig: "/gigs",
@@ -53,7 +51,10 @@ export const ENTITY_LINK_ROUTE: Record<EntityLinkType, string> = {
   track: "/musica",
   venue: "/venues",
   supplier: "/pessoas",
-  meeting: "/tarefas",
+  // Reuniões tem página própria (/reunioes). Apontar pra /tarefas era um bug:
+  // levava ao módulo errado e o ?open= de lá tentava abrir uma TAREFA com o id
+  // da reunião — ou nada, ou o registro errado.
+  meeting: "/reunioes",
   content: "/conteudo",
   task: "/tarefas",
   class: "/aulas",
@@ -61,6 +62,76 @@ export const ENTITY_LINK_ROUTE: Record<EntityLinkType, string> = {
   fan: "/fas",
   idea: "/ideias",
 };
+
+/**
+ * Tipos que a busca global devolve além dos vínculos polimórficos: moram em
+ * sub-abas (Patrimônio, Desejos) ou em tabelas sem vínculo (faixa da
+ * Biblioteca, nota, lançamento).
+ */
+export type RecordLinkType =
+  | EntityLinkType
+  | "transaction"
+  | "library_track"
+  | "note"
+  | "equipment"
+  | "equipment_wish";
+
+/**
+ * Link pro REGISTRO, não pro módulo: é o que a busca global, a paleta de
+ * comandos e os cards de mapa usam.
+ *
+ * O parâmetro NÃO é o mesmo em todo lugar de propósito. `?open=` já significa
+ * "a entidade principal desta página" nos 11 módulos que o escutam — e em
+ * /financeiro isso é o lançamento, em /aulas é o aluno. Quem divide a página
+ * com outra entidade ganha nome próprio: `?lancamento=`, `?item=`, `?desejo=`,
+ * `?aula=`, `?faixa=`, `?note=`, `?supplier=`. (O Radix desmonta a aba
+ * inativa, então não chega a haver dois leitores do mesmo parâmetro ao mesmo
+ * tempo; o nome distinto é pra o link dizer o que abre, e pra continuar certo
+ * se um dia alguma aba passar a ficar montada.)
+ *
+ * Quem recebe cada um está em UI_GUIDELINES §16. Mudar o nome aqui sem mexer
+ * no receptor faz o link virar navegação muda — vai pro módulo e não abre nada.
+ */
+export function recordRoute(type: RecordLinkType, id: number): string {
+  switch (type) {
+    case "gig":
+      return `/gigs?open=${id}`;
+    case "party":
+      return `/festas?open=${id}`;
+    case "contact":
+      return `/pessoas?open=${id}`;
+    case "supplier":
+      return `/pessoas?supplier=${id}`;
+    case "track":
+      return `/musica?open=${id}`;
+    case "venue":
+      return `/venues?open=${id}`;
+    case "meeting":
+      return `/reunioes?open=${id}`;
+    case "content":
+      return `/conteudo?open=${id}`;
+    case "task":
+      return `/tarefas?open=${id}`;
+    case "student":
+      return `/aulas?open=${id}`;
+    case "class":
+      return `/aulas?aula=${id}`;
+    case "fan":
+      return `/fas?open=${id}`;
+    case "idea":
+      return `/ideias?open=${id}`;
+    case "transaction":
+      return `/financeiro?lancamento=${id}`;
+    case "equipment":
+      return `/financeiro?tab=equipment&item=${id}`;
+    case "equipment_wish":
+      return `/financeiro?tab=equipment&sub=wishlist&desejo=${id}`;
+    case "library_track":
+      return `/biblioteca?tab=musicas&faixa=${id}`;
+    case "note":
+      return `/biblioteca?tab=conhecimento&note=${id}`;
+  }
+}
 
 export type EntityOption = { id: number; label: string };
 

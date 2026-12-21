@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Check, ExternalLink, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -91,6 +92,7 @@ export function WishlistView({
   const [wishes, setWishes] = useState<EquipmentWish[]>([]);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<EquipmentWish | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const { sorted, sortKey, sortDir, handleSort } = useTableSort(wishes);
 
   async function refresh() {
@@ -101,6 +103,20 @@ export function WishlistView({
   // inativa, então voltar de "Itens" (depois de converter um desejo em item)
   // monta esta view de novo e relê a lista. Prop de "recarregue agora" seria
   // peso morto — ela nunca chegaria aqui com a aba fechada.
+  // ?desejo=<id> — deep-link da busca global. Depende de `wishes` já estar
+  // carregada; a EquipmentView é quem trouxe a sub-aba pra cá.
+  useEffect(() => {
+    const id = searchParams.get("desejo");
+    if (!id) return;
+    const w = wishes.find((x) => x.id === Number(id));
+    if (!w) return;
+    setEditing(w);
+    setOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("desejo");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, wishes]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     void refresh();
   }, []);

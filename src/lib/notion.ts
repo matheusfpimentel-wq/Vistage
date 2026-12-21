@@ -23,6 +23,14 @@ const KEY_LAST_SYNC = "notion_last_sync";
 // Notas: database PRÓPRIA (separada das ideias), mesmo token/página-pai.
 const KEY_NOTES_DB = "notion_notes_database_id";
 const KEY_NOTES_LAST_SYNC = "notion_notes_last_sync";
+/**
+ * Id do database que foi DESCARTADO quando a auto-recuperação teve que recriar,
+ * e quando isso aconteceu. Não serve pra sincronizar: serve pra você achar as
+ * páginas antigas. Elas não voltam sozinhas — ficaram no database velho, que
+ * está na lixeira do Notion e some de lá em 30 dias.
+ */
+const PREV_SUFFIX = "_previous";
+const PREV_AT_SUFFIX = "_previous_at";
 
 const HEAT_LABEL: Record<number, string> = { 1: "Fria", 2: "Morna", 3: "Quente" };
 
@@ -290,8 +298,65 @@ async function resolveDatabase(
         /* não dá pra reviver — recria abaixo */
       }
     }
+    // Vai recriar: guarda o id que está sendo descartado ANTES de perdê-lo.
+    // Sem isso não sobrava rastro nenhum do database velho, e as páginas que
+    // moravam nele ficavam inalcançáveis até pra procurar na lixeira.
+    await Promise.all([
+      setSetting(key + PREV_SUFFIX, stored),
+      setSetting(key + PREV_AT_SUFFIX, new Date().toISOString()),
+    ]);
   }
   return { id: await create(token), recreated: true };
+}
+
+/** Estado dos dois databases, SEM escrever nada — é o que a tela checa antes de sincronizar. */
+export async function notionDatabasesStatus(): Promise<{
+  ideas: "ok" | "archived" | "gone" | "none";
+  notes: "ok" | "archived" | "gone" | "none";
+}> {
+  const { token } = await getNotionConfig();
+  if (!token) return { ideas: "none", notes: "none" };
+  const [ideasId, notesId] = await Promise.all([getSetting(KEY_DB), getSetting(KEY_NOTES_DB)]);
+  const [ideas, notes] = await Promise.all([
+    ideasId ? databaseState(token, ideasId) : Promise.resolve("none" as const),
+    notesId ? databaseState(token, notesId) : Promise.resolve("none" as const),
+  ]);
+  return { ideas, notes };
+}
+
+/** Um database recriado no passado: id velho, quando foi e o link pra procurá-lo. */
+export type NotionPreviousDatabase = { which: "Ideias" | "Notas"; id: string; at: string; url: string };
+
+/**
+ * Link do Notion pra um id. A lixeira não tem URL própria; este link abre a
+ * página se ela ainda existir (inclusive restaurável), e é o melhor rastro que
+ * a API nos deixa dar.
+ */
+export function notionUrl(id: string): string {
+  return `https://www.notion.so/${id.replace(/-/g, "")}`;
+}
+
+/** Databases descartados por recriação, pra tela poder dizer onde as páginas antigas ficaram. */
+export async function listPreviousDatabases(): Promise<NotionPreviousDatabase[]> {
+  const pairs: { which: "Ideias" | "Notas"; key: string }[] = [
+    { which: "Ideias", key: KEY_DB },
+    { which: "Notas", key: KEY_NOTES_DB },
+  ];
+  const out: NotionPreviousDatabase[] = [];
+  for (const { which, key } of pairs) {
+    const [id, at] = await Promise.all([
+      getSetting(key + PREV_SUFFIX),
+      getSetting(key + PREV_AT_SUFFIX),
+    ]);
+    if (id) out.push({ which, id, at: at ?? "", url: notionUrl(id) });
+  }
+  return out;
+}
+
+/** Esquece o rastro de um database recriado (depois que você já resolveu o que fazer com ele). */
+export async function forgetPreviousDatabase(which: "Ideias" | "Notas"): Promise<void> {
+  const key = which === "Ideias" ? KEY_DB : KEY_NOTES_DB;
+  await Promise.all([delSetting(key + PREV_SUFFIX), delSetting(key + PREV_AT_SUFFIX)]);
 }
 
 /**

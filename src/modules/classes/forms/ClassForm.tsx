@@ -46,6 +46,7 @@ import { todayISO } from "@/lib/format";
 import { useUnsavedConfirm } from "@/lib/dirty";
 import { loadAuth, pushClassToCalendar } from "@/lib/gcal";
 import { onEnterSave } from "@/lib/formEnter";
+import { InfoHint } from "@/components/ui/tooltip";
 
 function hoursToMinutes(val: string): number | null {
   const n = parseFloat(val.replace(",", "."));
@@ -465,16 +466,18 @@ export function ClassForm({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Título da aula</Label>
+            <Label>
+              Título da aula{" "}
+              <InfoHint>
+                É a referência da aula na lista. Sem título, cai na matéria ou no
+                nome do aluno.
+              </InfoHint>
+            </Label>
             <Input
               placeholder="Ex: Aula 3 · Transições, Mentoria mensal, Aulão de scratch…"
               value={state.title ?? ""}
               onChange={(e) => set("title", e.target.value || null)}
             />
-            <p className="text-xs text-muted-foreground">
-              É a referência da aula na lista. Sem título, cai na matéria ou no
-              nome do aluno.
-            </p>
           </div>
 
           <div className="space-y-1.5">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useUnsavedConfirm } from "@/lib/dirty";
 import { Loader2, Shuffle, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +59,7 @@ export function IdeaCollisionDialog({
   const [bId, setBId] = useState<number | null>(null);
   const [seedKey, setSeedKey] = useState<string | null>(null); // `${tipo}:${id}`
   const [title, setTitle] = useState("");
+  const guardCollisionClose = useUnsavedConfirm(title.trim().length > 0);
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -137,7 +139,7 @@ export function IdeaCollisionDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(v) => guardCollisionClose(v, () => onOpenChange(v))}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

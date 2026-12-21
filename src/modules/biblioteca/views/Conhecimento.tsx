@@ -31,7 +31,6 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from "@dnd-kit/utilities";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { RichNoteEditor } from "../components/RichNoteEditor";
-import { NoteMindMap } from "../components/NoteMindMap";
 import { Mapas } from "./Mapas";
 import { Button } from "@/components/ui/button";
 import { InfoHint } from "@/components/ui/tooltip";
@@ -41,7 +40,6 @@ import { cn } from "@/lib/utils";
 import { useModuleView } from "@/lib/moduleView";
 import { promptDialog } from "@/components/ui/prompt";
 import {
-  addManualLink,
   backlinks,
   createFolder,
   createNote,
@@ -52,19 +50,15 @@ import {
   listNotes,
   listTags,
   moveNote,
-  noteGraph,
   noteToIdea,
   notesByTag,
-  removeManualLink,
   renameFolder,
   reorderFolders,
   saveNote,
   setNoteColor,
-  setNoteGraphPos,
   setPinned,
   type Note,
   type NoteFolder,
-  type NoteGraph,
   type NoteRef,
   type NoteSummary,
 } from "../notesApi";
@@ -110,7 +104,6 @@ export function Conhecimento() {
   const [configOpen, setConfigOpen] = useState(false);
   const [hidden, setHidden] = useState<HiddenViews>(loadHiddenViews);
   const [view, setView] = useModuleView<string>("conhecimento-view", "notas");
-  const [graph, setGraph] = useState<NoteGraph>({ nodes: [], edges: [] });
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Deep-link ?note=<id> (ex.: "Executadas" nas Ideias abrindo a nota que a
@@ -129,17 +122,6 @@ export function Conhecimento() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
-  const loadGraph = useCallback(async () => {
-    try {
-      setGraph(await noteGraph());
-    } catch (e) {
-      toast.error(`Não consegui carregar o mapa: ${String(e)}`);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (view === "mapa") void loadGraph();
-  }, [view, loadGraph]);
 
   function toggleHiddenView(key: keyof HiddenViews) {
     setHidden((prev) => {
@@ -253,36 +235,7 @@ export function Conhecimento() {
       </div>
 
       {view === "mapa" ? (
-        <Mapas
-          noteMap={
-            <NoteMindMap
-              nodes={graph.nodes}
-              edges={graph.edges}
-              selectedId={selectedId}
-              onSelect={(id) => {
-                setSelectedId(id);
-                setView("notas");
-              }}
-              onMove={(id, x, y) => void setNoteGraphPos(id, x, y)}
-              onCreateLink={async (s, t) => {
-                try {
-                  await addManualLink(s, t);
-                  await loadGraph();
-                } catch (e) {
-                  toast.error(`Não consegui ligar as notas: ${String(e)}`);
-                }
-              }}
-              onDeleteLink={async (s, t) => {
-                try {
-                  await removeManualLink(s, t);
-                  await loadGraph();
-                } catch (e) {
-                  toast.error(`Não consegui remover a ligação: ${String(e)}`);
-                }
-              }}
-            />
-          }
-        />
+        <Mapas />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[260px_1fr]">
           {/* Coluna 1: pastas + lista de notas */}

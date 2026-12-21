@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { supabase } from "../supabase";
+import { urgencyTone } from "../lib/urgency";
 import { loadStreak } from "../identity";
 import { reconcileLocalGigs, type LocalGig } from "../localGigs";
 import { Estrategia, type StrategyPayload } from "./Estrategia";
@@ -83,6 +84,7 @@ const PREP_TOTAL = 13;
 // Track já concluída (não entra no "VEM AÍ").
 const TRACK_DONE_STAGE = "Pós-lançamento";
 // Festa "em aberto" = tudo menos Realizada/Cancelada.
+const GIG_DONE = new Set(["Concluída", "Cancelada"]);
 const PARTY_DONE = new Set(["Realizada", "Cancelada"]);
 // Conteúdo "em aberto" = tudo menos Publicado/Arquivado.
 const CONTENT_DONE = new Set(["Publicado", "Arquivado"]);
@@ -115,18 +117,16 @@ function countdownLabel(dateISO: string | null | undefined, today: string): stri
   if (d < 14) return "em 1 semana";
   return `em ${Math.round(d / 7)} semanas`;
 }
-/** Tom por proximidade de uma data (<=2 dias = âmbar). */
-function dateTone(dateISO: string, today: string): Tone {
-  return daysUntil(dateISO, today) <= 2 ? "warn" : "neutral";
+/**
+ * Tom por proximidade de uma data de EVENTO (acontece nessa data). Limiar em
+ * `mobile/src/lib/urgency.ts`, espelho do desktop — não recalcular aqui.
+ */
+function dateTone(dateISO: string, settled = false): Tone {
+  return urgencyTone(dateISO, "event", settled);
 }
-/** Urgência de uma tarefa pela data de vencimento. */
-function taskUrgency(startISO: string | null, today: string): Tone {
-  const d = localDateOf(startISO);
-  if (!d) return "neutral";
-  const diff = daysUntil(d, today);
-  if (diff < 0) return "danger"; // atrasada
-  if (diff <= 2) return "warn"; // vence em breve
-  return "neutral";
+/** Urgência de uma tarefa pela data de vencimento (prazo, não evento). */
+function taskUrgency(startISO: string | null): Tone {
+  return urgencyTone(localDateOf(startISO), "deadline");
 }
 /** Horas até o início da GIG (usa start_time; sem hora assume 20h). */
 function hoursUntilGig(meta: GigMeta): number | null {
@@ -428,7 +428,7 @@ export function Hoje({
     if (typeof g.meta?.date !== "string" || g.meta.date <= today || g.meta.status === "Cancelada") continue;
     const chips: ComingItem["chips"] = [];
     if (prepPending(g.meta)) chips.push({ tone: "warn", label: "prep pendente" });
-    chips.push({ tone: dateTone(g.meta.date, today), label: countdownLabel(g.meta.date, today) });
+    chips.push({ tone: dateTone(g.meta.date), label: countdownLabel(g.meta.date, today) });
     coming.push({ key: "g" + g.source_id, kind: "gig", date: g.meta.date, title: g.title, sub: g.meta.city, chips, onTap: () => setGigOpen(g) });
   }
   // GIGs criadas no celular ainda não sincronizadas entram como futuras "pendentes".
@@ -439,14 +439,14 @@ export function Hoje({
   for (const cl of catClasses) {
     const d = cl.meta?.date;
     if (typeof d !== "string" || d < today || cl.meta.status !== "Agendada") continue;
-    coming.push({ key: "c" + cl.source_id, kind: "class", date: d, title: cl.title, sub: cl.meta.student_name, chips: [{ tone: dateTone(d, today), label: countdownLabel(d, today) }], onTap: () => setClassOpen(cl) });
+    coming.push({ key: "c" + cl.source_id, kind: "class", date: d, title: cl.title, sub: cl.meta.student_name, chips: [{ tone: dateTone(d), label: countdownLabel(d, today) }], onTap: () => setClassOpen(cl) });
   }
   for (const p of catParties) {
     const d = p.meta?.date;
     if (typeof d !== "string" || d < today || PARTY_DONE.has(p.meta?.status ?? "")) continue;
     const chips: ComingItem["chips"] = [];
     if (p.meta.status) chips.push({ tone: "neutral", label: p.meta.status });
-    chips.push({ tone: dateTone(d, today), label: countdownLabel(d, today) });
+    chips.push({ tone: dateTone(d), label: countdownLabel(d, today) });
     coming.push({ key: "p" + p.source_id, kind: "party", date: d, title: p.title, sub: p.meta.venue_name, chips, onTap: () => setPartyOpen(p) });
   }
   for (const t of catTracks) {
@@ -454,7 +454,7 @@ export function Hoje({
     if (typeof d !== "string" || d < today || (t.meta?.stage ?? "") === TRACK_DONE_STAGE) continue;
     const chips: ComingItem["chips"] = [];
     if (t.meta.stage) chips.push({ tone: "accent", label: t.meta.stage });
-    chips.push({ tone: dateTone(d, today), label: countdownLabel(d, today) });
+    chips.push({ tone: urgencyTone(d, "deadline"), label: countdownLabel(d, today) });
     coming.push({ key: "t" + t.source_id, kind: "track", date: d, title: t.title, sub: t.meta.project, chips, onTap: () => setTrackOpen(t) });
   }
   // Conteúdos futuros (publicação/prazo de hoje em diante, ainda não publicados).
@@ -464,7 +464,8 @@ export function Hoje({
     if (typeof d !== "string" || d < today) continue;
     const chips: ComingItem["chips"] = [];
     if (cn.meta.status) chips.push({ tone: "neutral", label: cn.meta.status });
-    chips.push({ tone: dateTone(d, today), label: countdownLabel(d, today) });
+    // publish_date ACONTECE na data; due_date VENCE nela.
+    chips.push({ tone: urgencyTone(d, cn.meta?.publish_date ? "event" : "deadline"), label: countdownLabel(d, today) });
     coming.push({ key: "n" + cn.source_id, kind: "content", date: d, title: cn.title, sub: cn.meta.format, chips, onTap: () => {} });
   }
   coming.sort((x, y) => (x.date !== y.date ? (x.date < y.date ? -1 : 1) : COMING_PRIORITY[x.kind] - COMING_PRIORITY[y.kind]));
@@ -647,7 +648,7 @@ export function Hoje({
             {commitments.map((i) => {
               const isTask = i.source === "task";
               const isFoco = i.source === "foco";
-              const tone: Tone = isTask ? taskUrgency(i.start_at, today) : "neutral";
+              const tone: Tone = isTask ? taskUrgency(i.start_at) : "neutral";
               const overdueDays = isTask && tone === "danger" ? countdownLabel(localDateOf(i.start_at), today) : null;
               return (
                 <li key={i.id} className={"commit-item u-row-" + tone}>
@@ -987,7 +988,7 @@ function GigSheet({ gig, today, onClose, onFocus }: { gig: GigRow; today: string
           </button>
         </div>
         <div className="sheet-chips">
-          {m.date && <Chip tone={dateTone(m.date, today)}>{countdownLabel(m.date, today)}</Chip>}
+          {m.date && <Chip tone={dateTone(m.date, GIG_DONE.has(m.status ?? ""))}>{countdownLabel(m.date, today)}</Chip>}
           {prepPending(m) && <Chip tone="warn">prep pendente</Chip>}
           {m.status && <Chip tone="accent">{m.status}</Chip>}
         </div>
@@ -1050,7 +1051,7 @@ function PartySheet({ party, today, onClose }: { party: PartyRow; today: string;
         </div>
         <div className="sheet-chips">
           {m.status && <Chip tone="neutral">{m.status}</Chip>}
-          {m.date && <Chip tone={dateTone(m.date, today)}>{countdownLabel(m.date, today)}</Chip>}
+          {m.date && <Chip tone={dateTone(m.date, PARTY_DONE.has(m.status ?? ""))}>{countdownLabel(m.date, today)}</Chip>}
         </div>
         <dl className="gig-day-rows">
           {m.date && <div><dt>Data</dt><dd>{fmtDate(m.date)}</dd></div>}
@@ -1075,7 +1076,7 @@ function ClassSheet({ cls, today, onClose }: { cls: ClassRow; today: string; onC
           </button>
         </div>
         <div className="sheet-chips">
-          {m.date && <Chip tone={dateTone(m.date, today)}>{countdownLabel(m.date, today)}</Chip>}
+          {m.date && <Chip tone={dateTone(m.date, m.status !== "Agendada")}>{countdownLabel(m.date, today)}</Chip>}
           {m.status && <Chip tone="neutral">{m.status}</Chip>}
         </div>
         <dl className="gig-day-rows">

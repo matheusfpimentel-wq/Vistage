@@ -54,6 +54,7 @@ import { listTracks } from "@/modules/music/api";
 import { trackDisplayName } from "@/modules/music/types";
 import { listGigs } from "@/modules/gigs/api";
 import { listParties } from "@/modules/parties/api";
+import { InfoHint } from "@/components/ui/tooltip";
 
 type Props = {
   open: boolean;
@@ -379,7 +380,12 @@ export function ContentForm({
             {/* ── Básico ── */}
             <TabsContent value="basico" className="space-y-4">
               <div className="space-y-1.5">
-                <Label>Redes (multi-select)</Label>
+                <Label>
+                  Redes (multi-select){" "}
+                  <InfoHint>
+                    As redes vêm das que você cadastra em Identidade.
+                  </InfoHint>
+                </Label>
                 <div className="flex flex-wrap gap-1.5">
                   {Array.from(
                     new Set([...networkOptions, ...state.networks])
@@ -402,9 +408,6 @@ export function ContentForm({
                     );
                   })}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  As redes vêm das que você cadastra em Identidade.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -586,9 +589,12 @@ export function ContentForm({
             {/* ── Cenas ── */}
             <TabsContent value="cenas" className="space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Divida o roteiro em cenas com equipamento, materiais e cenário.
-                </p>
+                <Label>
+                  Cenas{" "}
+                  <InfoHint>
+                    Divida o roteiro em cenas com equipamento, materiais e cenário.
+                  </InfoHint>
+                </Label>
                 {scenes.length > 0 && (
                   <Button
                     type="button"
@@ -606,9 +612,13 @@ export function ContentForm({
 
             {/* ── Prazos ── */}
             <TabsContent value="prazos" className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Cada prazo cria automaticamente uma tarefa na categoria Conteúdo.
-              </p>
+              <Label>
+                Prazos{" "}
+                <InfoHint>
+                  Cada prazo preenchido cria automaticamente uma tarefa na categoria
+                  Conteúdo.
+                </InfoHint>
+              </Label>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Roteiro">
                   <Input
@@ -645,10 +655,13 @@ export function ContentForm({
             <TabsContent value="tarefas" className="space-y-3">
               {content ? (
                 <>
-                  <p className="text-sm text-muted-foreground">
-                    Vincule tarefas a este conteúdo: crie uma nova ou conecte uma
-                    existente. Elas aparecem como vinculadas em Tarefas.
-                  </p>
+                  <Label>
+                    Tarefas vinculadas{" "}
+                    <InfoHint>
+                      Crie uma nova ou conecte uma existente. Elas aparecem como
+                      vinculadas em Tarefas.
+                    </InfoHint>
+                  </Label>
                   <LinkedTasksManager
                     entityType="content"
                     entityId={content.id}

@@ -14,10 +14,10 @@ import {
   ChevronsUpDown,
   Columns3,
   GripVertical,
-  LayoutGrid,
   Pencil,
   Plus,
   RotateCcw,
+  Rows3,
   Settings2,
   Square,
   Trash2,
@@ -29,13 +29,14 @@ import { confirmDialog } from "@/components/ui/confirm";
 import { toast } from "@/components/ui/toaster";
 import { useContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
-import { setCardShape, useCardShape } from "@/lib/cardShape";
 import type { DashData } from "./data";
 import {
   BUILT_IN_KINDS,
   CUSTOM_KINDS,
   DASH_LAYOUT_CHANGED,
+  DEFAULT_ROW_H,
   GRID_COLS,
+  ROW_HEIGHTS,
   KIND_LABEL,
   KIND_MODULE,
   addCard,
@@ -46,6 +47,7 @@ import {
   removeCard,
   saveLayout,
   setCols,
+  setRowH,
   updateCard,
   type DashCard,
   type DashCardKind,
@@ -86,14 +88,10 @@ type Props = {
   renderBuiltIn: (kind: DashCardKind) => ReactNode | null;
 };
 
-/** Altura de uma linha da grade. Card com `h: 2` ocupa duas + o gap. */
-const ROW = "7.5rem";
-
 export function DashboardGrid({ data, hidden, renderBuiltIn }: Props) {
   const [layout, setLayout] = useState<DashLayout>(loadLayout);
   const [editing, setEditing] = useState(false);
   const [configuring, setConfiguring] = useState<DashCard | null>(null);
-  const shape = useCardShape();
   const menu = useContextMenu();
 
   // Link adicionado de outra página (ou de outra janela) entra sem F5.
@@ -175,6 +173,17 @@ export function DashboardGrid({ data, hidden, renderBuiltIn }: Props) {
       },
       {
         kind: "submenu",
+        label: "Altura da linha",
+        icon: Rows3,
+        hint: ROW_HEIGHTS.find((r) => r.rem === (layout.rowH ?? DEFAULT_ROW_H))?.label,
+        entries: ROW_HEIGHTS.map((r) => ({
+          label: r.label,
+          checked: (layout.rowH ?? DEFAULT_ROW_H) === r.rem,
+          onSelect: () => apply(setRowH(layout, r.rem)),
+        })),
+      },
+      {
+        kind: "submenu",
         label: "Colunas",
         icon: Columns3,
         hint: `${layout.cols}`,
@@ -183,27 +192,6 @@ export function DashboardGrid({ data, hidden, renderBuiltIn }: Props) {
           checked: layout.cols === n,
           onSelect: () => apply(setCols(layout, n)),
         })),
-      },
-      {
-        // Vale pro app inteiro, não só pro Dashboard: quem decide o contorno é
-        // o componente `Card`. É o que permite "testar no dash" e, se agradar,
-        // já estar ligado em todo lugar.
-        kind: "submenu",
-        label: "Formato dos cards",
-        icon: LayoutGrid,
-        hint: shape === "ponta" ? "Ponta" : "Padrão",
-        entries: [
-          {
-            label: "Padrão (cantos redondos)",
-            checked: shape !== "ponta",
-            onSelect: () => setCardShape("padrao"),
-          },
-          {
-            label: "Ponta (linhas curvas, canto à vista)",
-            checked: shape === "ponta",
-            onSelect: () => setCardShape("ponta"),
-          },
-        ],
       },
       { kind: "separator" },
       { label: "Restaurar padrão", icon: RotateCcw, onSelect: () => void resetLayout() },
@@ -277,7 +265,11 @@ export function DashboardGrid({ data, hidden, renderBuiltIn }: Props) {
             style={
               {
                 "--dash-cols": layout.cols,
-                gridAutoRows: `minmax(${ROW}, auto)`,
+                // FIXA, não `minmax(..., auto)`: o `auto` deixava a linha
+                // crescer até o card de conteúdo mais alto, então a mesma
+                // linha mudava de altura conforme quantos cards você punha
+                // nela. Quem não cabe rola dentro do próprio card.
+                gridAutoRows: `${layout.rowH ?? DEFAULT_ROW_H}rem`,
               } as React.CSSProperties
             }
           >
@@ -401,11 +393,13 @@ function GridCard({
       {BARE.includes(card.kind) ? (
         <div className="h-full">{children}</div>
       ) : SHELLED.has(card.kind) ? (
-        <Card className="h-full overflow-hidden">{children}</Card>
+        <Card className="h-full overflow-y-auto">{children}</Card>
       ) : (
         // Built-in antigo: traz o próprio Card. O seletor de filho estica esse
-        // card até a altura da célula sem tocar em nenhum dos componentes.
-        <div className="h-full [&>*]:h-full">{children}</div>
+        // card até a altura da célula sem tocar em nenhum dos componentes — e,
+        // como a linha agora é fixa, é esse mesmo card que rola quando o
+        // conteúdo passa da altura (em vez de empurrar a linha toda).
+        <div className="h-full [&>*]:h-full [&>*]:overflow-y-auto">{children}</div>
       )}
 
       {editing && (
